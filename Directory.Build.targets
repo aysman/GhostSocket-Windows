@@ -1,0 +1,5 @@
+<Project>
+  <Target Name="SignBuiltAssembly" AfterTargets="Build" Condition="Exists('$(TargetPath)')">
+    <Exec Command="&quot;C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe&quot; sign /fd SHA256 /sha1 6AA7636874F15DEC0839A908FC7B6D56FBD763E8 &quot;$(TargetPath)&quot;" />
+  </Target>
+</Project>

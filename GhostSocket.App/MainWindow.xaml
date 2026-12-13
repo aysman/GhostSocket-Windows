@@ -1,0 +1,198 @@
+<ui:FluentWindow x:Class="GhostSocket.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="GhostSocket"
+        MinWidth="920" MinHeight="580"
+        WindowStartupLocation="CenterScreen"
+        ExtendsContentIntoTitleBar="True"
+        WindowBackdropType="Mica">
+    <Window.InputBindings>
+        <KeyBinding Key="O" Modifiers="Control" Command="{x:Static ApplicationCommands.Open}" />
+        <KeyBinding Key="S" Modifiers="Control" Command="{x:Static ApplicationCommands.Save}" />
+    </Window.InputBindings>
+
+    <Grid Background="#14161B">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0" Title="GhostSocket" />
+
+        <!-- Application Menu Bar -->
+        <Menu Grid.Row="1" Background="#1A1D24" Foreground="#E2E8F0" Padding="6,2" BorderBrush="#262B36" BorderThickness="0,0,0,1">
+            <MenuItem x:Name="MenuFile" Header="_File">
+                <MenuItem x:Name="MenuFileNewDb" Header="New Connection Database" Click="NewDatabase_Click" />
+                <MenuItem x:Name="MenuFileOpen" Header="Open Connection File (confCons.xml)..." InputGestureText="Ctrl+O" Click="OpenFile_Click" />
+                <MenuItem x:Name="MenuFileSave" Header="Save" InputGestureText="Ctrl+S" Click="SaveFile_Click" />
+                <MenuItem x:Name="MenuFileSaveAs" Header="Save As..." Click="SaveFileAs_Click" />
+                <Separator />
+                <MenuItem x:Name="MenuFileImportRts" Header="Import from Royal TS (.rtsz)..." Click="ImportRoyalTS_Click" />
+                <MenuItem x:Name="MenuFileMergeXml" Header="Merge from XML File..." Click="MergeXml_Click" />
+                <Separator />
+                <MenuItem x:Name="MenuFileExit" Header="Exit" InputGestureText="Alt+F4" Click="Exit_Click" />
+            </MenuItem>
+
+            <MenuItem x:Name="MenuEdit" Header="_Edit">
+                <MenuItem x:Name="MenuEditConnect" Header="Connect" InputGestureText="Enter" FontWeight="SemiBold" Click="ConnectSelected_Click" />
+                <Separator />
+                <MenuItem x:Name="MenuEditNewConn" Header="New Connection" InputGestureText="Ctrl+N" Click="NewConnection_Click" />
+                <MenuItem x:Name="MenuEditNewFolder" Header="New Folder" InputGestureText="Ctrl+Shift+N" Click="NewFolder_Click" />
+                <Separator />
+                <MenuItem x:Name="MenuEditSettings" Header="Settings / Properties..." InputGestureText="Alt+Enter" Click="EditSelected_Click" />
+                <MenuItem x:Name="MenuEditDuplicate" Header="Duplicate" InputGestureText="Ctrl+D" Click="DuplicateSelected_Click" />
+                <MenuItem x:Name="MenuEditMoveUp" Header="Move Up" Click="MoveUp_Click" />
+                <MenuItem x:Name="MenuEditMoveDown" Header="Move Down" Click="MoveDown_Click" />
+                <Separator />
+                <MenuItem x:Name="MenuEditDelete" Header="Delete" InputGestureText="Del" Click="DeleteSelected_Click" />
+            </MenuItem>
+
+            <MenuItem x:Name="MenuView" Header="_View">
+                <MenuItem x:Name="ToggleSidebarMenu" Header="Show / Hide Connections Sidebar" IsCheckable="True" IsChecked="True" Click="ToggleSidebar_Click" />
+                <Separator />
+                <MenuItem x:Name="MenuViewExpandAll" Header="Expand All Folders" Click="ExpandAll_Click" />
+                <MenuItem x:Name="MenuViewCollapseAll" Header="Collapse All Folders" Click="CollapseAll_Click" />
+                <MenuItem x:Name="MenuViewSortTree" Header="Sort Tree Alphabetically (A–Z)" Click="SortTree_Click" />
+                <Separator />
+                <MenuItem x:Name="MenuViewLanguage" Header="Language">
+                    <MenuItem x:Name="LangEnItem" Header="English" IsCheckable="True" Click="SetLanguageEn_Click" />
+                    <MenuItem x:Name="LangPlItem" Header="Polski" IsCheckable="True" Click="SetLanguagePl_Click" />
+                    <MenuItem x:Name="LangDeItem" Header="Deutsch" IsCheckable="True" Click="SetLanguageDe_Click" />
+                    <MenuItem x:Name="LangFrItem" Header="Français" IsCheckable="True" Click="SetLanguageFr_Click" />
+                    <MenuItem x:Name="LangEsItem" Header="Español" IsCheckable="True" Click="SetLanguageEs_Click" />
+                </MenuItem>
+            </MenuItem>
+
+            <MenuItem x:Name="MenuTools" Header="_Tools">
+                <MenuItem x:Name="MenuToolsVault" Header="🔑 Credential Vault..." Click="OpenVault_Click" /> <ui:Button x:Name="AppSettingsBtn" Content="⚙️ Ustawienia" Margin="6,0,0,0" Click="AppSettings_Click" />
+                <MenuItem x:Name="MenuToolsMasterPass" Header="Change XML Master Password..." Click="ChangeXmlPassword_Click" />
+                <Separator />
+                <MenuItem x:Name="MenuToolsBackups" Header="Open Backups Folder" Click="OpenBackupsFolder_Click" />
+            </MenuItem>
+
+            <MenuItem x:Name="MenuHelp" Header="_Help">
+                <MenuItem x:Name="MenuHelpAbout" Header="About GhostSocket" Click="About_Click" />
+            </MenuItem>
+        </Menu>
+
+        <!-- Unified Toolbar -->
+        <Border Grid.Row="2" Background="#1D2028" BorderBrush="#2A303D" BorderThickness="0,0,0,1" Padding="10,6">
+            <DockPanel x:Name="ToolbarDock">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="ActiveFileTitle" Text="confCons.xml" FontSize="12" FontWeight="SemiBold" Foreground="#F1F5F9" HorizontalAlignment="Right" />
+                        <TextBlock x:Name="ActiveFilePathSub" Text="Unsaved file" FontSize="10.5" Foreground="#94A3B8" HorizontalAlignment="Right" MaxWidth="190" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+
+                    <ui:Button x:Name="ToolbarVaultBtn" Content="🔑 Credential Vault" Appearance="Secondary" Margin="0,0,8,0" Click="OpenVault_Click" />
+                    <ui:Button x:Name="ToolbarSaveBtn" Content="Save" Appearance="Primary" Click="SaveFile_Click" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <ui:Button ToolTip="Toggle connections sidebar" Content="◫" Padding="9,5" Margin="0,0,8,0" Click="ToggleSidebar_Click" />
+
+                    <Border Background="#262A34" CornerRadius="7" Padding="3" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Button x:Name="ToolbarNewConnBtn" Content="+ Connection" Background="Transparent" BorderThickness="0" Padding="9,4" Click="NewConnection_Click" />
+                            <ui:Button x:Name="ToolbarNewFolderBtn" Content="+ Folder" Background="Transparent" BorderThickness="0" Padding="9,4" Click="NewFolder_Click" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="#262A34" CornerRadius="7" Padding="3" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Button x:Name="ToolbarOpenBtn" Content="📂 Open" Background="Transparent" BorderThickness="0" Padding="8,4" Click="OpenFile_Click" />
+                            <ui:Button x:Name="ToolbarImportBtn" Content="📥 Import" Background="Transparent" BorderThickness="0" Padding="8,4" Click="ImportRoyalTS_Click" />
+                            <ui:Button Content="⤢" Background="Transparent" BorderThickness="0" Padding="8,4" Click="ExpandAll_Click" />
+                            <ui:Button Content="⤡" Background="Transparent" BorderThickness="0" Padding="8,4" Click="CollapseAll_Click" />
+                            <ui:Button Content="⇅" Background="Transparent" BorderThickness="0" Padding="8,4" Click="SortTree_Click" />
+                            <ui:Button x:Name="ToolbarSettingsBtn" Content="⚙ Settings" Background="Transparent" BorderThickness="0" Padding="8,4" Click="EditSelected_Click" />
+                        </StackPanel>
+                    </Border>
+
+                    <ui:Button x:Name="ToolbarConnectBtn" Content="▶ Connect" Appearance="Primary" Padding="12,5" Click="ConnectSelected_Click" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Main Split Area -->
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="SidebarColumn" Width="0.23*" MinWidth="0" />
+                <ColumnDefinition Width="4" />
+                <ColumnDefinition Width="0.77*" />
+            </Grid.ColumnDefinitions>
+
+            <Border x:Name="SidebarBorder" Grid.Column="0" Background="#191B21" BorderBrush="#2A2F3B" BorderThickness="0,0,1,0">
+                <DockPanel>
+                    <ui:TextBox x:Name="SearchBox"
+                                DockPanel.Dock="Top"
+                                Margin="10,10,10,8"
+                                PlaceholderText="🔍 Search connections..."
+                                TextChanged="SearchBox_TextChanged" />
+
+                    <TreeView x:Name="ConnectionsTree"
+                              Background="Transparent"
+                              BorderThickness="0"
+                              Padding="4"
+                              KeyDown="ConnectionsTree_KeyDown"
+                              PreviewMouseRightButtonDown="ConnectionsTree_PreviewMouseRightButtonDown"
+                              MouseDoubleClick="ConnectionsTree_MouseDoubleClick">
+                        <TreeView.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem x:Name="CtxConnect" Header="▶  Connect" FontWeight="SemiBold" Click="ConnectSelected_Click" />
+                                <Separator />
+                                <MenuItem x:Name="CtxNewConn" Header="➕  New Connection" Click="NewConnection_Click" />
+                                <MenuItem x:Name="CtxNewFolder" Header="📁  New Folder" Click="NewFolder_Click" />
+                                <Separator />
+                                <MenuItem x:Name="CtxSettings" Header="⚙  Settings..." Click="EditSelected_Click" />
+                                <MenuItem x:Name="CtxDuplicate" Header="📋  Duplicate" Click="DuplicateSelected_Click" />
+                                <MenuItem x:Name="CtxMoveUp" Header="⬆  Move Up" Click="MoveUp_Click" />
+                                <MenuItem x:Name="CtxMoveDown" Header="⬇  Move Down" Click="MoveDown_Click" />
+                                <MenuItem Header="⇅  Sort Folder A–Z" Click="SortSelectedFolder_Click" />
+                                <Separator />
+                                <MenuItem x:Name="CtxDelete" Header="🗑  Delete" Click="DeleteSelected_Click" />
+                            </ContextMenu>
+                        </TreeView.ContextMenu>
+                    </TreeView>
+                </DockPanel>
+            </Border>
+
+            <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Stretch" Background="#20242E" />
+
+            <Grid Grid.Column="2" Background="#12141A">
+                <StackPanel x:Name="EmptyStatePanel" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460" Margin="20">
+                    <TextBlock Text="GhostSocket" FontSize="28" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Center" Margin="0,0,0,8" />
+                    <TextBlock x:Name="EmptySubtitleText"
+                               Text="Double-click any connection in the sidebar to open a native RDP, SSH2, Telnet, or HTTP/HTTPS session."
+                               Foreground="#94A3B8" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,18" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <ui:Button x:Name="EmptyOpenBtn" Content="Open confCons.xml" Appearance="Primary" Margin="0,0,10,0" Click="OpenFile_Click" />
+                        <ui:Button x:Name="EmptyNewConnBtn" Content="+ New Connection" Click="NewConnection_Click" />
+                    </StackPanel>
+                </StackPanel>
+
+                <TabControl x:Name="SessionsTabControl"
+                            Visibility="Collapsed"
+                            Background="#12141A"
+                            BorderThickness="0"
+                            SelectionChanged="SessionsTabControl_SelectionChanged" />
+            </Grid>
+        </Grid>
+
+        <!-- Status Bar -->
+        <Border Grid.Row="4" Background="#1A1D24" BorderBrush="#262B36" BorderThickness="0,1,0,0" Padding="10,4">
+            <DockPanel VerticalAlignment="Center">
+                <TextBlock x:Name="RightStatusText" DockPanel.Dock="Right" Text="mRemoteNG XML 2.8 • AES-256-GCM" Foreground="#94A3B8" FontSize="11.5" />
+                <TextBlock x:Name="StatusText" Text="Ready" Foreground="#CBD5E1" FontSize="11.5" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</ui:FluentWindow>
+
+
+
+

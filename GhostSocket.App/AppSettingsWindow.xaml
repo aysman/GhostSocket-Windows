@@ -1,0 +1,395 @@
+<ui:FluentWindow x:Class="GhostSocket.App.AppSettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="GhostSocket — Ustawienia"
+        Width="780" Height="640"
+        MinWidth="700" MinHeight="520"
+        WindowStartupLocation="CenterOwner"
+        ExtendsContentIntoTitleBar="True"
+        WindowBackdropType="Mica">
+    <Grid Background="#181A1F">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar x:Name="WindowTitleBar" Grid.Row="0" Title="GhostSocket — Ustawienia" ShowMaximize="False" />
+
+        <!-- Górny przełącznik 3 zakładek -->
+        <Border Grid.Row="1" Background="#1D2026" BorderBrush="#2C313C" BorderThickness="0,0,0,1" Padding="12,8">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Border Background="#252932" CornerRadius="16" Padding="3">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="TabAppearanceBtn" Content="Wygląd" IsChecked="True" Checked="Tab_Checked" Padding="16,6" Cursor="Hand">
+                            <RadioButton.Template>
+                                <ControlTemplate TargetType="RadioButton">
+                                    <Border x:Name="Pill" Background="Transparent" CornerRadius="14" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="Pill" Property="Background" Value="#3B4252" />
+                                            <Setter Property="Foreground" Value="#FFFFFF" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                        </Trigger>
+                                        <Trigger Property="IsChecked" Value="False">
+                                            <Setter Property="Foreground" Value="#CBD5E1" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </RadioButton.Template>
+                        </RadioButton>
+
+                        <RadioButton x:Name="TabExternalBtn" Content="Narzędzia zewnętrzne" Checked="Tab_Checked" Padding="16,6" Cursor="Hand">
+                            <RadioButton.Template>
+                                <ControlTemplate TargetType="RadioButton">
+                                    <Border x:Name="Pill" Background="Transparent" CornerRadius="14" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="Pill" Property="Background" Value="#3B4252" />
+                                            <Setter Property="Foreground" Value="#FFFFFF" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                        </Trigger>
+                                        <Trigger Property="IsChecked" Value="False">
+                                            <Setter Property="Foreground" Value="#CBD5E1" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </RadioButton.Template>
+                        </RadioButton>
+
+                        <RadioButton x:Name="TabLanguageBtn" Content="Język" Checked="Tab_Checked" Padding="16,6" Cursor="Hand">
+                            <RadioButton.Template>
+                                <ControlTemplate TargetType="RadioButton">
+                                    <Border x:Name="Pill" Background="Transparent" CornerRadius="14" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="Pill" Property="Background" Value="#3B4252" />
+                                            <Setter Property="Foreground" Value="#FFFFFF" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                        </Trigger>
+                                        <Trigger Property="IsChecked" Value="False">
+                                            <Setter Property="Foreground" Value="#CBD5E1" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </RadioButton.Template>
+                        </RadioButton>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <!-- ZAKŁADKA 1: WYGLĄD -->
+        <ScrollViewer x:Name="ViewAppearance" Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="24,18">
+            <StackPanel MaxWidth="720">
+                <TextBlock x:Name="HdrAppearanceTxt" Text="Wygląd" FontSize="15" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,0,0,12" />
+
+                <Border Background="#1F232B" BorderBrush="#2C313C" BorderThickness="1" CornerRadius="8" Padding="16">
+                    <StackPanel>
+                        <TextBlock x:Name="UiFontLabel" Text="Rozmiar czcionki interfejsu: 13" Foreground="#F1F5F9" Margin="0,0,0,6" />
+                        <Slider x:Name="UiFontSlider" Minimum="10" Maximum="18" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="Sliders_ValueChanged" Margin="0,0,0,14" />
+
+                        <TextBlock x:Name="TermFontLabel" Text="Rozmiar czcionki terminala: 16" Foreground="#F1F5F9" Margin="0,0,0,6" />
+                        <Slider x:Name="TermFontSlider" Minimum="10" Maximum="28" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="Sliders_ValueChanged" Margin="0,0,0,14" />
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <TextBlock x:Name="LblThemeTxt" Text="Motyw terminala" Foreground="#F1F5F9" VerticalAlignment="Center" />
+                            <ComboBox x:Name="ThemeCombo" Width="180" HorizontalAlignment="Right">
+                                <ComboBoxItem Content="Dracula" />
+                                <ComboBoxItem Content="One Dark" />
+                                <ComboBoxItem Content="Nord" />
+                                <ComboBoxItem Content="Solarized Dark" />
+                                <ComboBoxItem Content="Monokai" />
+                            </ComboBox>
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <StackPanel Margin="0,0,70,0">
+                                <TextBlock x:Name="LblSyntaxTxt" Text="Kolorowanie składni CLI sieciowego" Foreground="#F1F5F9" />
+                                <TextBlock x:Name="DescSyntaxTxt" Text="Koloruje adresy IP, interfejsy (Cisco, Fortinet, Check Point, Palo Alto), stany UP/DOWN oraz adresy MAC zgodnie z aktywnym motywem terminala." Foreground="#94A3B8" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <ui:ToggleSwitch x:Name="SyntaxHighlightToggle" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <TextBlock x:Name="LblCursorBlinkTxt" Text="Miganie kursora" Foreground="#F1F5F9" VerticalAlignment="Center" />
+                            <ComboBox x:Name="CursorBlinkCombo" Width="180" HorizontalAlignment="Right">
+                                <ComboBoxItem x:Name="CbCursorOff" Content="Wyłączone" Tag="Off" />
+                                <ComboBoxItem x:Name="CbCursorSlow" Content="Wolne" Tag="Slow" />
+                                <ComboBoxItem x:Name="CbCursorMedium" Content="Średnie" Tag="Medium" />
+                                <ComboBoxItem x:Name="CbCursorFast" Content="Szybkie" Tag="Fast" />
+                            </ComboBox>
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <StackPanel Margin="0,0,200,0">
+                                <TextBlock x:Name="LblScrollbackTxt" Text="Bufor przewijania terminala" Foreground="#F1F5F9" />
+                                <TextBlock x:Name="DescScrollbackTxt" Text="Ile linii historii przechowuje terminal. Dotyczy też otwartych kart; większa liczba linii zużywa więcej pamięci." Foreground="#94A3B8" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <ComboBox x:Name="ScrollbackCombo" Width="180" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <ComboBoxItem Content="2 000" Tag="2000" />
+                                <ComboBoxItem Content="5 000" Tag="5000" />
+                                <ComboBoxItem Content="10 000" Tag="10000" />
+                                <ComboBoxItem Content="25 000" Tag="25000" />
+                                <ComboBoxItem Content="50 000" Tag="50000" />
+                                <ComboBoxItem Content="100 000" Tag="100000" />
+                            </ComboBox>
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <TextBlock x:Name="LblOscTitleTxt" Text="Aktualizuj tytuł karty z terminala (OSC 0/1/2)" Foreground="#F1F5F9" VerticalAlignment="Center" />
+                            <ui:ToggleSwitch x:Name="OscTitleToggle" HorizontalAlignment="Right" />
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <StackPanel Margin="0,0,70,0">
+                                <TextBlock x:Name="LblRdpKeysTxt" Text="Wysyłaj naciśnięcia klawiszy jako pozycje klawiatury (RDP)" Foreground="#F1F5F9" />
+                                <TextBlock x:Name="DescRdpKeysTxt" Text="Programy konsolowe czytające surowe wejście klawiatury (np. powershell.exe) wymagają kodów pozycji zamiast znaków. Wyłącz, jeśli sesja wpisuje błędne znaki." Foreground="#94A3B8" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <ui:ToggleSwitch x:Name="RdpKeyPositionsToggle" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <StackPanel Margin="0,0,200,0">
+                                <TextBlock x:Name="LblScaledRdpTxt" Text="Skalowany obraz RDP" Foreground="#F1F5F9" />
+                                <TextBlock x:Name="DescScaledRdpTxt" Text="Ma znaczenie, gdy pulpit zdalny jest rysowany w innym rozmiarze niż przychodzi — przy dopasowaniu inteligentnym lub stałej rozdzielczości." Foreground="#94A3B8" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <ComboBox x:Name="ScaledRdpCombo" Width="180" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <ComboBoxItem x:Name="CbScaleAuto" Content="Automatycznie" Tag="Automatic" />
+                                <ComboBoxItem x:Name="CbScaleSmooth" Content="Wygładzony" Tag="Smooth" />
+                                <ComboBoxItem x:Name="CbScaleNearest" Content="Ostry (Nearest)" Tag="Nearest" />
+                            </ComboBox>
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <StackPanel Margin="0,0,70,0">
+                                <TextBlock x:Name="LblCtrlWTxt" Text="Ctrl+W zamyka kartę" Foreground="#F1F5F9" />
+                                <TextBlock x:Name="DescCtrlWTxt" Text="Wyłączone: w sesji RDP skrót Ctrl+W trafia do zdalnego pulpitu, a kartę zamyka jej przycisk lub menu Plik." Foreground="#94A3B8" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <ui:ToggleSwitch x:Name="CtrlWCloseToggle" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <TextBlock x:Name="RowHeightLabel" Text="Wysokość wiersza: 22" Foreground="#F1F5F9" Margin="0,0,0,6" />
+                        <Slider x:Name="RowHeightSlider" Minimum="18" Maximum="34" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="Sliders_ValueChanged" Margin="0,0,0,14" />
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <TextBlock x:Name="LblShowProtoTxt" Text="Pokaż typ protokołu (RDP/SSH) na liście" Foreground="#F1F5F9" VerticalAlignment="Center" />
+                            <ui:ToggleSwitch x:Name="ShowProtoListToggle" HorizontalAlignment="Right" />
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <StackPanel Margin="0,0,70,0">
+                                <TextBlock x:Name="LblLivePreviewTxt" Text="Podgląd na żywo po najechaniu kursorem na kartę" Foreground="#F1F5F9" />
+                                <TextBlock x:Name="DescLivePreviewTxt" Text="Wyświetla mały podgląd nieaktywnej karty po zatrzymaniu na niej kursora." Foreground="#94A3B8" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <ui:ToggleSwitch x:Name="LivePreviewToggle" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <TextBlock x:Name="LblCloseDiscTxt" Text="Zamknij kartę po rozłączeniu (RDP)" Foreground="#F1F5F9" VerticalAlignment="Center" />
+                            <ui:ToggleSwitch x:Name="CloseOnDisconnectToggle" HorizontalAlignment="Right" />
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <TextBlock x:Name="LblReopenConnTxt" Text="Przywróć połączenia z ostatniej sesji przy uruchomieniu" Foreground="#F1F5F9" VerticalAlignment="Center" />
+                            <ui:ToggleSwitch x:Name="ReopenConnectionsToggle" HorizontalAlignment="Right" />
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <StackPanel Margin="0,0,200,0">
+                                <TextBlock x:Name="LblAutoSaveTxt" Text="Zapisuj zmiany automatycznie" Foreground="#F1F5F9" />
+                                <TextBlock x:Name="DescAutoSaveTxt" Text="Samoczynnie zapisuje plik konfiguracji, gdy zawiera niezapisane zmiany, chroniąc przed ich utratą." Foreground="#94A3B8" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <ComboBox x:Name="AutoSaveCombo" Width="180" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <ComboBoxItem x:Name="CbSaveOff" Content="Wyłączone" Tag="Off" />
+                                <ComboBoxItem x:Name="CbSave1m" Content="Co 1 min" Tag="Every 1 min" />
+                                <ComboBoxItem x:Name="CbSave5m" Content="Co 5 min" Tag="Every 5 min" />
+                                <ComboBoxItem x:Name="CbSave15m" Content="Co 15 min" Tag="Every 15 min" />
+                                <ComboBoxItem x:Name="CbSaveEach" Content="Po każdej zmianie" Tag="On every change" />
+                            </ComboBox>
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <StackPanel Margin="0,0,200,0">
+                                <TextBlock x:Name="LblBackupsTxt" Text="Liczba przechowywanych kopii zapasowych" Foreground="#F1F5F9" />
+                                <TextBlock x:Name="DescBackupsTxt" Text="Przed każdym zapisem kopiuje plik do katalogu kopii zapasowych i usuwa najstarsze pliki powyżej limitu (jak w mRemoteNG)." Foreground="#94A3B8" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <ComboBox x:Name="BackupCopiesCombo" Width="180" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <ComboBoxItem Content="0 (wyłączone)" Tag="0" />
+                                <ComboBoxItem Content="5" Tag="5" />
+                                <ComboBoxItem Content="10" Tag="10" />
+                                <ComboBoxItem Content="20" Tag="20" />
+                                <ComboBoxItem Content="50" Tag="50" />
+                            </ComboBox>
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <StackPanel Margin="0,0,70,0">
+                                <TextBlock x:Name="LblReopenFilesTxt" Text="Otwieraj ponownie te same pliki konfiguracji przy starcie" Foreground="#F1F5F9" />
+                                <TextBlock x:Name="DescReopenFilesTxt" Text="Przywraca ostatnio otwarte pliki połączeń przy uruchomieniu programu." Foreground="#94A3B8" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <ui:ToggleSwitch x:Name="ReopenConfigsToggle" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <StackPanel Margin="0,0,70,0">
+                                <TextBlock x:Name="LblWhatsNewTxt" Text="Pokaż informacje o zmianach po aktualizacji" Foreground="#F1F5F9" />
+                                <TextBlock x:Name="DescWhatsNewTxt" Text="Otwiera listę zmian jednorazowo przy pierwszym uruchomieniu nowo zainstalowanej wersji." Foreground="#94A3B8" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <ui:ToggleSwitch x:Name="ShowWhatsNewToggle" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <TextBlock x:Name="LblShowPwdTxt" Text="Pokaż hasło jawnym tekstem na pasku stanu" Foreground="#F1F5F9" VerticalAlignment="Center" />
+                            <ui:ToggleSwitch x:Name="ShowClearPwdToggle" HorizontalAlignment="Right" />
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <StackPanel Margin="0,0,190,0">
+                                <TextBlock x:Name="LblMasterPwdTxt" Text="Hasło główne" Foreground="#F1F5F9" />
+                                <TextBlock x:Name="DescMasterPwdTxt" Text="Szyfruje zapisane hasła w pliku XML. Domyślne hasło mRemoteNG jest publicznie znane, więc warto ustawić własne." Foreground="#94A3B8" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <TextBlock x:Name="MasterPwdStatusTxt" Text="domyślne" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <ui:Button x:Name="ChangeMasterPwdBtn" Content="Zmień..." Padding="12,5" Click="ChangeMasterPassword_Click" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid Margin="0,0,0,12">
+                            <StackPanel Margin="0,0,220,0">
+                                <TextBlock x:Name="LblSharedFolderTxt" Text="Folder udostępniony (RDP)" Foreground="#F1F5F9" />
+                                <TextBlock x:Name="DescSharedFolderTxt" Text="Widoczny w sesji jako dysk w \\tsclient z pełnym odczytem i zapisem. Gdy puste, żaden folder nie jest udostępniany." Foreground="#94A3B8" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <TextBlock x:Name="SharedFolderTxt" Text="brak" Foreground="#94A3B8" MaxWidth="140" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <ui:Button x:Name="ChooseFolderBtn" Content="Wybierz..." Padding="12,5" Click="ChooseSharedFolder_Click" />
+                                <ui:Button x:Name="ClearSharedFolderBtn" Content="✕" Padding="8,5" Margin="6,0,0,0" Visibility="Collapsed" Click="ClearSharedFolder_Click" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Separator Background="#2C313C" Margin="0,0,0,12" />
+
+                        <Grid>
+                            <TextBlock x:Name="LblDiagRdpTxt" Text="Logowanie diagnostyczne (RDP)" Foreground="#F1F5F9" VerticalAlignment="Center" />
+                            <ui:ToggleSwitch x:Name="DiagLoggingRdpToggle" HorizontalAlignment="Right" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ZAKŁADKA 2: NARZĘDZIA ZEWNĘTRZNE -->
+        <Grid x:Name="ViewExternal" Grid.Row="2" Visibility="Collapsed" Margin="24,18">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock x:Name="MacrosHintTxt" Grid.Row="0" Text="Dostępne makra: %Host% %Username% %Port% %Password% %Domain% %Name%" Foreground="#94A3B8" FontSize="12" Margin="0,0,0,12" />
+
+            <Border Grid.Row="1" Background="#1F232B" BorderBrush="#2C313C" BorderThickness="1" CornerRadius="8" Padding="8">
+                <ListBox x:Name="ExternalToolsList" Background="Transparent" BorderThickness="0">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="4,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="180" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <ui:TextBox Grid.Column="0" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0" />
+                                <ui:TextBox Grid.Column="1" Text="{Binding Command, UpdateSourceTrigger=PropertyChanged}" FontFamily="Cascadia Mono, Consolas" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+
+            <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
+                <ui:Button x:Name="AddToolBtn" Content="+ Dodaj narzędzie" Padding="12,5" Margin="0,0,8,0" Click="AddExternalTool_Click" />
+                <ui:Button x:Name="RemoveToolBtn" Content="Usuń zaznaczone" Padding="12,5" Click="RemoveExternalTool_Click" />
+            </StackPanel>
+        </Grid>
+
+        <!-- ZAKŁADKA 3: JĘZYK -->
+        <ScrollViewer x:Name="ViewLanguage" Grid.Row="2" Visibility="Collapsed" Padding="24,18">
+            <StackPanel MaxWidth="720">
+                <TextBlock x:Name="HdrLanguageTxt" Text="Język" FontSize="15" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,0,0,12" />
+
+                <Border Background="#1F232B" BorderBrush="#2C313C" BorderThickness="1" CornerRadius="8" Padding="16">
+                    <StackPanel>
+                        <Grid>
+                            <TextBlock x:Name="LblInterfaceLangTxt" Text="Język interfejsu" Foreground="#F1F5F9" VerticalAlignment="Center" />
+                            <ComboBox x:Name="LangCombo" Width="210" HorizontalAlignment="Right" SelectionChanged="LangCombo_SelectionChanged">
+                                <ComboBoxItem x:Name="CbSystemLang" Content="Domyślny systemu" Tag="System" />
+                                <ComboBoxItem Content="Polski" Tag="Polish" />
+                                <ComboBoxItem Content="English" Tag="English" />
+                                <ComboBoxItem Content="Deutsch" Tag="German" />
+                                <ComboBoxItem Content="Français" Tag="French" />
+                                <ComboBoxItem Content="Español" Tag="Spanish" />
+                            </ComboBox>
+                        </Grid>
+                        <Separator Background="#2C313C" Margin="0,12,0,12" />
+                        <TextBlock x:Name="DescLangRedrawTxt" Text="Niektóre etykiety mogą zaktualizować się przy kolejnym odrysowaniu widoku." Foreground="#94A3B8" FontSize="12" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Dolny pasek przycisków -->
+        <Border Grid.Row="3" Background="#1D2026" BorderBrush="#2C313C" BorderThickness="0,1,0,0" Padding="16,10">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <ui:Button x:Name="CancelBtn" Content="Anuluj" Margin="0,0,10,0" Padding="14,6" Click="Cancel_Click" />
+                <ui:Button x:Name="SaveBtn" Content="Zapisz" Appearance="Primary" Padding="18,6" Click="Save_Click" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</ui:FluentWindow>

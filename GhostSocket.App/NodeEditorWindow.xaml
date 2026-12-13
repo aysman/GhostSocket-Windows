@@ -1,0 +1,454 @@
+<ui:FluentWindow x:Class="GhostSocket.App.NodeEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Settings"
+        MinWidth="600" MinHeight="420"
+        WindowStartupLocation="CenterOwner"
+        ExtendsContentIntoTitleBar="True"
+        WindowBackdropType="Mica">
+    <Grid Background="#181A1F">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar x:Name="WindowTitleBar" Grid.Row="0" Title="Settings" ShowMaximize="False" />
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="0.27*" MinWidth="168" MaxWidth="215" />
+                <ColumnDefinition Width="0.73*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Category Sidebar -->
+            <Border Grid.Column="0" Background="#1D2026" BorderBrush="#2C313C" BorderThickness="0,0,1,0" Padding="10">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,2,6,14">
+                        <Image x:Name="HeaderIcon" Width="22" Height="22" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <StackPanel>
+                            <TextBlock x:Name="HeaderTitle" Text="Folder settings" FontWeight="SemiBold" FontSize="13" Foreground="#F8FAFC" />
+                            <TextBlock x:Name="HeaderSubtitle" Text="Node" FontSize="11" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <ListBox x:Name="CategoryList"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             SelectionChanged="CategoryList_SelectionChanged">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Foreground" Value="#E2E8F0" />
+                                <Setter Property="Padding" Value="10,7" />
+                                <Setter Property="Margin" Value="0,2" />
+                                <Setter Property="Cursor" Value="Hand" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="ItemBd" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="ItemBd" Property="Background" Value="#262B35" />
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="ItemBd" Property="Background" Value="#1E3A5F" />
+                                                    <Setter Property="Foreground" Value="#FFFFFF" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+
+                        <ListBoxItem x:Name="NavGeneral" Tag="General" IsSelected="True">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="📄" Margin="0,0,8,0" />
+                                <TextBlock x:Name="NavGeneralLabel" Text="General" />
+                            </StackPanel>
+                        </ListBoxItem>
+                        <ListBoxItem x:Name="NavConnection" Tag="Connection">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="🌐" Margin="0,0,8,0" />
+                                <TextBlock x:Name="NavConnectionLabel" Text="Connection" />
+                            </StackPanel>
+                        </ListBoxItem>
+                        <ListBoxItem x:Name="NavCredentials" Tag="Credentials">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="🔑" Margin="0,0,8,0" />
+                                <TextBlock x:Name="NavCredentialsLabel" Text="Credentials" />
+                            </StackPanel>
+                        </ListBoxItem>
+                        <ListBoxItem x:Name="NavAppearance" Tag="Appearance">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="🎨" Margin="0,0,8,0" />
+                                <TextBlock x:Name="NavAppearanceLabel" Text="Appearance" />
+                            </StackPanel>
+                        </ListBoxItem>
+                        <ListBoxItem x:Name="NavAdvanced" Tag="Advanced">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="🎛️" Margin="0,0,8,0" />
+                                <TextBlock x:Name="NavAdvancedLabel" Text="RDP / Gateway" />
+                            </StackPanel>
+                        </ListBoxItem>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- Right Detail Area with SharedSizeScope so ALL inputs align on the exact same vertical line -->
+            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="20,16" Grid.IsSharedSizeScope="True">
+                <StackPanel>
+                    <!-- SECTION 1: GENERAL -->
+                    <StackPanel x:Name="PanelGeneral">
+                        <TextBlock x:Name="SecGeneralTitle" Text="General" FontSize="14.5" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,0,0,14" />
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" MinWidth="145" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="LblDisplayName" Grid.Column="0" Text="Display Name" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <ui:TextBox Grid.Column="1" x:Name="NameBox" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="LblPanel" Grid.Column="0" Text="Tab Group / Panel" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <ui:TextBox Grid.Column="1" x:Name="PanelBox" PlaceholderText="General" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="LblDescription" Grid.Column="0" Text="Description" Foreground="#CBD5E1" VerticalAlignment="Top" Margin="0,6,12,0" />
+                            <ui:TextBox Grid.Column="1" x:Name="DescrBox" AcceptsReturn="True" MinHeight="64" VerticalContentAlignment="Top" />
+                        </Grid>
+
+                        <Grid x:Name="ExtAppRow" Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="LblExtApp" Grid.Column="0" Text="External Tool" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <ui:TextBox Grid.Column="1" x:Name="ExtAppBox" PlaceholderText="WinSCP / PuTTY" />
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- SECTION 2: CONNECTION -->
+                    <StackPanel x:Name="PanelConnection" Visibility="Collapsed">
+                        <TextBlock x:Name="SecConnectionTitle" Text="Connection" FontSize="14.5" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,0,0,14" />
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="LblProtocol" Grid.Column="0" Text="Protocol" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <ComboBox Grid.Column="1" x:Name="ProtocolBox" HorizontalAlignment="Stretch" Margin="0,0,10,0" SelectionChanged="ProtocolBox_SelectionChanged">
+                                <ComboBoxItem Content="RDP" />
+                                <ComboBoxItem Content="SSH2" />
+                                <ComboBoxItem Content="SSH1" />
+                                <ComboBoxItem Content="Telnet" />
+                                <ComboBoxItem Content="HTTP" />
+                                <ComboBoxItem Content="HTTPS" />
+                                <ComboBoxItem Content="VNC" />
+                            </ComboBox>
+                            <CheckBox Grid.Column="2" x:Name="InheritProtocolCheck" Content="Inherit" VerticalAlignment="Center" Checked="InheritProtocolCheck_Changed" Unchecked="InheritProtocolCheck_Changed" />
+                        </Grid>
+
+                        <Grid x:Name="HostRow" Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="LblHost" Grid.Column="0" Text="Hostname / IP" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <ui:TextBox Grid.Column="1" x:Name="HostBox" PlaceholderText="10.64.120.9" />
+                        </Grid>
+
+                        <Grid x:Name="PortRow" Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="LblPort" Grid.Column="0" Text="Port" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <ui:TextBox Grid.Column="1" x:Name="PortBox" Margin="0,0,10,0" />
+                            <CheckBox Grid.Column="2" x:Name="InheritPortCheck" Content="Inherit" VerticalAlignment="Center" Checked="InheritPortCheck_Changed" Unchecked="InheritPortCheck_Changed" />
+                        </Grid>
+
+                        <!-- SSH-only Tunneling & Opening Command -->
+                        <StackPanel x:Name="SshConnectionSection">
+                            <Separator Margin="0,8,0,12" />
+                            <TextBlock Text="SSH Jump Host &amp; Startup Command" FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,0,0,10" />
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="LblJumpHostToggle" Grid.Column="0" Text="SSH Jump Host" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <CheckBox Grid.Column="1"
+                                          x:Name="EnableJumpHostCheck"
+                                          Content="Connect via SSH Jump Host (Bastion)"
+                                          Checked="EnableJumpHostCheck_Changed"
+                                          Unchecked="EnableJumpHostCheck_Changed" />
+                            </Grid>
+
+                            <Grid x:Name="JumpHostPickerRow" Margin="0,0,0,10" Visibility="Collapsed">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="LblJumpHost" Grid.Column="0" Text="Bastion Server" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <ComboBox Grid.Column="1" x:Name="JumpHostCombo" HorizontalAlignment="Stretch" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="LblOpeningCmd" Grid.Column="0" Text="Opening Command" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <ui:TextBox Grid.Column="1" x:Name="OpeningCmdBox" />
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- SECTION 3: CREDENTIALS -->
+                    <StackPanel x:Name="PanelCredentials" Visibility="Collapsed">
+                        <TextBlock x:Name="SecCredentialsTitle" Text="Credentials" FontSize="14.5" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,0,0,14" />
+
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="LblCredSource" Grid.Column="0" Text="Credential Source" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <ComboBox Grid.Column="1" x:Name="CredSourceCombo" HorizontalAlignment="Stretch" Margin="0,0,10,0" SelectionChanged="CredSourceCombo_SelectionChanged" />
+                            <CheckBox Grid.Column="2" x:Name="InheritCredCheck" Content="Inherit" VerticalAlignment="Center" Checked="InheritCredCheck_Changed" Unchecked="InheritCredCheck_Changed" />
+                        </Grid>
+
+                        <Grid x:Name="VaultStatusBanner" Margin="0,0,0,12" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock x:Name="VaultUsedLabel" Foreground="#4ADE80" FontSize="12" TextWrapping="Wrap" />
+                                <TextBlock x:Name="VaultInheritedFromLabel" Foreground="#94A3B8" FontSize="11.5" Visibility="Collapsed" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Custom Inline Fields (Shown ONLY when "Custom" is selected and NOT inherited) -->
+                        <StackPanel x:Name="CustomCredsPanel" Visibility="Collapsed">
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="LblUsername" Grid.Column="0" Text="Username" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <ui:TextBox Grid.Column="1" x:Name="UserBox" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="LblDomain" Grid.Column="0" Text="Domain" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <ui:TextBox Grid.Column="1" x:Name="DomainBox" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="LblPassword" Grid.Column="0" Text="Password" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <ui:PasswordBox Grid.Column="1" x:Name="PassBox" />
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- OOB Console Section (Visible for SSH / Telnet folders AND hosts) -->
+                        <StackPanel x:Name="OobSection" Visibility="Collapsed">
+                            <Separator Margin="0,6,0,12" />
+                            <TextBlock Text="OOB Console (Two-Stage Switch Authentication)" FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,0,0,10" />
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="OOB Console Mode" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <CheckBox Grid.Column="1"
+                                          x:Name="OobConsoleCheck"
+                                          Content="Send Enter after login and authenticate to switch"
+                                          Margin="0,0,10,0"
+                                          Checked="OobConsoleCheck_Changed"
+                                          Unchecked="OobConsoleCheck_Changed" />
+                                <CheckBox Grid.Column="2" x:Name="InheritOobCheck" Content="Inherit" VerticalAlignment="Center" Checked="InheritOobCheck_Changed" Unchecked="InheritOobCheck_Changed" />
+                            </Grid>
+
+                            <StackPanel x:Name="OobFieldsPanel" Visibility="Collapsed" Margin="0,4,0,0">
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Target Switch Vault" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <ComboBox Grid.Column="1" x:Name="OobVaultCombo" HorizontalAlignment="Stretch" SelectionChanged="OobVaultCombo_SelectionChanged" />
+                                </Grid>
+
+                                <StackPanel x:Name="OobManualFields">
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Switch Username" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                        <ui:TextBox Grid.Column="1" x:Name="OobUserBox" />
+                                    </Grid>
+
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Switch Password" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                        <ui:PasswordBox Grid.Column="1" x:Name="OobPassBox" />
+                                    </Grid>
+                                </StackPanel>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Enable Secret" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <ui:PasswordBox Grid.Column="1" x:Name="OobEnableBox" />
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- SECTION 4: APPEARANCE (Rich visual icons matching macOS GhostSocket) -->
+                    <StackPanel x:Name="PanelAppearance" Visibility="Collapsed">
+                        <TextBlock x:Name="SecAppearanceTitle" Text="Appearance" FontSize="14.5" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,0,0,14" />
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="Node Icon" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <StackPanel Grid.Column="1"><ComboBox x:Name="IconCombo" HorizontalAlignment="Stretch" SelectionChanged="IconCombo_SelectionChanged">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox><CheckBox x:Name="InheritIconCheck" Content="Dziedzicz ikonę z folderu nadrzędnego" Margin="0,6,0,0" Checked="InheritIconCheck_Changed" Unchecked="InheritIconCheck_Changed" /></StackPanel>
+                        </Grid>
+
+                        <Grid x:Name="CliHighlightRow" Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="CLI Highlighting" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <CheckBox Grid.Column="1" x:Name="SyntaxHighlightCheck" Content="Highlight IPv4 addresses, interfaces, and port states" IsChecked="True" />
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- SECTION 5: ADVANCED (RDP & GATEWAY ONLY) -->
+                    <StackPanel x:Name="PanelAdvanced" Visibility="Collapsed">
+                        <TextBlock x:Name="SecRdpTitle" Text="RDP &amp; RD Gateway" FontSize="14.5" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,0,0,14" />
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="RD Gateway Usage" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <ComboBox Grid.Column="1" x:Name="GatewayUsageCombo" HorizontalAlignment="Stretch" Margin="0,0,10,0" SelectionChanged="GatewayUsageCombo_SelectionChanged">
+                                <ComboBoxItem Content="Never" />
+                                <ComboBoxItem Content="Always" />
+                                <ComboBoxItem Content="Detect" />
+                            </ComboBox>
+                            <CheckBox Grid.Column="2" x:Name="InheritGatewayCheck" Content="Inherit" VerticalAlignment="Center" Checked="InheritGatewayCheck_Changed" Unchecked="InheritGatewayCheck_Changed" />
+                        </Grid>
+
+                        <Grid x:Name="GatewayHostRow" Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="RD Gateway Host" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <ui:TextBox Grid.Column="1" x:Name="GatewayHostBox" PlaceholderText="rdgw.corp.local" />
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="NLA Auth Level" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <ComboBox Grid.Column="1" x:Name="AuthLevelCombo" HorizontalAlignment="Stretch">
+                                <ComboBoxItem Content="NoAuthentication (0)" />
+                                <ComboBoxItem Content="AuthRequired (1)" />
+                                <ComboBoxItem Content="WarnOnFailedAuth (2)" />
+                            </ComboBox>
+                        </Grid>
+
+                        <Separator Margin="0,8,0,12" />
+                        <TextBlock Text="RDP Redirections &amp; Display" FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,0,0,10" />
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition SharedSizeGroup="LabelCol" Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="1">
+                                <CheckBox x:Name="AutoResizeCheck" Content="Dynamically resize remote desktop to tab size" Margin="0,0,0,8" />
+                                <CheckBox x:Name="RedirectDrivesCheck" Content="Redirect local disk drives to remote session" Margin="0,0,0,8" />
+                                <CheckBox x:Name="RedirectPrintersCheck" Content="Redirect local printers" Margin="0,0,0,8" />
+                                <CheckBox x:Name="ConsoleSessionCheck" Content="Connect to console / admin session (/admin)" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- Footer Bar -->
+        <Border Grid.Row="2" Background="#1D2026" BorderBrush="#2C313C" BorderThickness="0,1,0,0" Padding="14,10">
+            <DockPanel VerticalAlignment="Center">
+                <ui:Button x:Name="ResetSizeBtn" DockPanel.Dock="Left" Content="↺ Reset size" Click="ResetSize_Click" />
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <ui:Button x:Name="DiscardBtn" Content="Discard" Margin="0,0,10,0" Padding="14,6" Click="Cancel_Click" />
+                    <ui:Button x:Name="ApplyCloseBtn" Content="Apply and close" Appearance="Primary" Padding="16,6" Click="Save_Click" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+    </Grid>
+</ui:FluentWindow>
+
+
+
