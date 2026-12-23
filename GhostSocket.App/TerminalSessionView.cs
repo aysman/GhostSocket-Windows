@@ -76,6 +76,7 @@ public sealed class TerminalSessionView : Grid, IDisposable
         Children.Add(_searchBar);
         Grid.SetRow(_terminalBox, 1);
         Children.Add(_terminalBox);
+        _terminalBox.IsInactiveSelectionHighlightEnabled = true;
         BuildSearchBar();
 
         _flushTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
@@ -423,7 +424,7 @@ public sealed class TerminalSessionView : Grid, IDisposable
         VerticalAlignment = VerticalAlignment.Center,
         Margin = new Thickness(4, 0, 8, 0)
     };
-    private readonly List<int> _matchOffsets = new();
+    private readonly List<(TextPointer Start, TextPointer End)> _matches = new();
     private int _currentMatchIdx = -1;
 
     private void BuildSearchBar()
@@ -431,12 +432,13 @@ public sealed class TerminalSessionView : Grid, IDisposable
         var sp = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         sp.Children.Add(new TextBlock { Text = "🔍", VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
         _searchBox.ToolTip = L10n.T("Find_Placeholder");
+        _searchBox.TextChanged += (_, _) => RunBufferSearch();
         _searchBox.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter)
             {
                 bool forward = (Keyboard.Modifiers & ModifierKeys.Shift) == 0;
-                if (_matchOffsets.Count == 0) RunBufferSearch();
+                if (_matches.Count == 0) RunBufferSearch();
                 else StepMatch(forward);
                 e.Handled = true;
             }
@@ -449,22 +451,26 @@ public sealed class TerminalSessionView : Grid, IDisposable
         sp.Children.Add(_searchBox);
 
         var findBtn = new System.Windows.Controls.Button { Content = L10n.T("Find_Button"), Padding = new Thickness(8, 2, 8, 2), FontSize = 11.5, Margin = new Thickness(0, 0, 6, 0) };
-        findBtn.Click += (_, _) => RunBufferSearch();
+        findBtn.Click += (_, _) =>
+        {
+            if (_matches.Count == 0) RunBufferSearch();
+            else StepMatch(true);
+        };
         sp.Children.Add(findBtn);
 
         _caseCheck.Content = L10n.T("Find_CaseSensitive");
-        _caseCheck.Checked += (_, _) => { if (!string.IsNullOrEmpty(_searchBox.Text)) RunBufferSearch(); };
-        _caseCheck.Unchecked += (_, _) => { if (!string.IsNullOrEmpty(_searchBox.Text)) RunBufferSearch(); };
+        _caseCheck.Checked += (_, _) => RunBufferSearch();
+        _caseCheck.Unchecked += (_, _) => RunBufferSearch();
         sp.Children.Add(_caseCheck);
 
         sp.Children.Add(_matchLabel);
 
         var prevBtn = new System.Windows.Controls.Button { Content = "▲", Padding = new Thickness(5, 1, 5, 1), FontSize = 10, Margin = new Thickness(0, 0, 3, 0) };
-        prevBtn.Click += (_, _) => StepMatch(false);
+        prevBtn.Click += (_, _) => { if (_matches.Count == 0) RunBufferSearch(); else StepMatch(false); };
         sp.Children.Add(prevBtn);
 
         var nextBtn = new System.Windows.Controls.Button { Content = "▼", Padding = new Thickness(5, 1, 5, 1), FontSize = 10, Margin = new Thickness(0, 0, 8, 0) };
-        nextBtn.Click += (_, _) => StepMatch(true);
+        nextBtn.Click += (_, _) => { if (_matches.Count == 0) RunBufferSearch(); else StepMatch(true); };
         sp.Children.Add(nextBtn);
 
         var closeBtn = new System.Windows.Controls.Button { Content = "✕", Padding = new Thickness(6, 1, 6, 1), FontSize = 11, ToolTip = L10n.T("Find_Close"), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
@@ -480,11 +486,11 @@ public sealed class TerminalSessionView : Grid, IDisposable
         _searchBar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (show)
         {
-            Dispatcher.BeginInvoke(() => { _searchBox.Focus(); _searchBox.SelectAll(); });
+            Dispatcher.BeginInvoke(() => { _searchBox.Focus(); _searchBox.SelectAll(); if (!string.IsNullOrEmpty(_searchBox.Text)) RunBufferSearch(); });
         }
         else
         {
-            _matchOffsets.Clear();
+            _matches.Clear();
             _currentMatchIdx = -1;
             _matchLabel.Text = "";
             FocusTerminal();
@@ -493,7 +499,7 @@ public sealed class TerminalSessionView : Grid, IDisposable
 
     private void RunBufferSearch()
     {
-        _matchOffsets.Clear();
+        _matches.Clear();
         _currentMatchIdx = -1;
         string q = _searchBox.Text;
         if (string.IsNullOrEmpty(q))
@@ -502,63 +508,54 @@ public sealed class TerminalSessionView : Grid, IDisposable
             return;
         }
 
-        var fullRange = new TextRange(_terminalBox.Document.ContentStart, _terminalBox.Document.ContentEnd);
-        string text = fullRange.Text;
         var cmp = _caseCheck.IsChecked == true ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-        int pos = 0;
-        while ((pos = text.IndexOf(q, pos, cmp)) >= 0)
+        var nav = _terminalBox.Document.ContentStart;
+        while (nav is not null)
         {
-            _matchOffsets.Add(pos);
-            pos += Math.Max(1, q.Length);
+            if (nav.GetPointerContext(LogicalDirection.Forward) == TextPointerContext.Text)
+            {
+                string run = nav.GetTextInRun(LogicalDirection.Forward);
+                int idx = 0;
+                while ((idx = run.IndexOf(q, idx, cmp)) >= 0)
+                {
+                    var s = nav.GetPositionAtOffset(idx);
+                    var e = nav.GetPositionAtOffset(idx + q.Length);
+                    if (s is not null && e is not null)
+                        _matches.Add((s, e));
+                    idx += Math.Max(1, q.Length);
+                }
+            }
+            nav = nav.GetNextContextPosition(LogicalDirection.Forward);
         }
 
-        if (_matchOffsets.Count == 0)
+        if (_matches.Count == 0)
         {
             _matchLabel.Text = L10n.T("Find_NoMatches");
             return;
         }
 
         _currentMatchIdx = 0;
-        SelectMatch(_currentMatchIdx, q.Length);
+        SelectMatch(_currentMatchIdx);
     }
 
     private void StepMatch(bool forward)
     {
-        if (_matchOffsets.Count == 0) return;
+        if (_matches.Count == 0) return;
         _currentMatchIdx = forward
-            ? (_currentMatchIdx + 1) % _matchOffsets.Count
-            : (_currentMatchIdx - 1 + _matchOffsets.Count) % _matchOffsets.Count;
-        SelectMatch(_currentMatchIdx, _searchBox.Text.Length);
+            ? (_currentMatchIdx + 1) % _matches.Count
+            : (_currentMatchIdx - 1 + _matches.Count) % _matches.Count;
+        SelectMatch(_currentMatchIdx);
     }
 
-    private void SelectMatch(int idx, int length)
+    private void SelectMatch(int idx)
     {
-        _matchLabel.Text = $"{idx + 1}/{_matchOffsets.Count}";
-        var start = GetTextPointerAtOffset(_terminalBox.Document.ContentStart, _matchOffsets[idx]);
-        var end = start is not null ? GetTextPointerAtOffset(start, length) : null;
-        if (start != null && end != null)
-        {
-            _terminalBox.Selection.Select(start, end);
-            (start.Parent as FrameworkContentElement)?.BringIntoView();
-        }
-    }
-
-    private static TextPointer? GetTextPointerAtOffset(TextPointer start, int offset)
-    {
-        var navigator = start;
-        int count = 0;
-        while (navigator != null)
-        {
-            if (navigator.GetPointerContext(LogicalDirection.Forward) == TextPointerContext.Text)
-            {
-                string run = navigator.GetTextInRun(LogicalDirection.Forward);
-                if (count + run.Length >= offset)
-                    return navigator.GetPositionAtOffset(offset - count);
-                count += run.Length;
-            }
-            navigator = navigator.GetNextContextPosition(LogicalDirection.Forward);
-        }
-        return start;
+        var (start, end) = _matches[idx];
+        _matchLabel.Text = $"{idx + 1}/{_matches.Count}";
+        _terminalBox.Selection.Select(start, end);
+        var rect = start.GetCharacterRect(LogicalDirection.Forward);
+        if (!rect.IsEmpty)
+            _terminalBox.ScrollToVerticalOffset(_terminalBox.VerticalOffset + rect.Top - (_terminalBox.ViewportHeight / 2));
+        (start.Parent as FrameworkContentElement)?.BringIntoView();
     }
 
     // --- Session Log Recording ---
