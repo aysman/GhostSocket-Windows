@@ -10,3 +10,5 @@ appsettings.Development.json
 
 native/RDPCore/build/
 
+
+artifacts/
