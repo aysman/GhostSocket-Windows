@@ -1,125 +1,117 @@
+param(
+    [Parameter(Mandatory = $false)]
+    [string]$Version = "",
+
+    [Parameter(Mandatory = $false)]
+    [string]$Notes = "Sync source changes, build portable EXE and ZIP release"
+)
+
 $ErrorActionPreference = "Stop"
 
-$RepoRoot    = Split-Path -Parent $MyInvocation.MyCommand.Path
-$AppDir      = Join-Path $RepoRoot "GhostSocket.App"
-$CsprojPath  = Join-Path $AppDir "GhostSocket.App.csproj"
-$Artifacts   = Join-Path $RepoRoot "artifacts"
-$PublishDir  = Join-Path $Artifacts "publish-win-x64"
-$VpkDir      = Join-Path $Artifacts "velopack-releases"
-
-# 1. Odczyt aktualnej wersji z .csproj i pytanie uzytkownika
-$csproj = Get-Content $CsprojPath -Raw
-$currentVersion = if ($csproj -match '<Version>([^<]+)</Version>') { $Matches[1].Trim() } else { "1.0.0" }
-
-Write-Host "`n=== GhostSocket-Windows Release ===" -ForegroundColor Cyan
-Write-Host "Aktualna wersja w csproj: $currentVersion" -ForegroundColor Yellow
-
-$newVersion = Read-Host "Podaj numer wersji do wydania (ENTER = zostaw $currentVersion)"
-if ([string]::IsNullOrWhiteSpace($newVersion)) {
-    $newVersion = $currentVersion
+$RepoRoot = $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
+    $RepoRoot = "D:\Projekty\GhostSocket-Windows"
 }
-$newVersion = $newVersion.Trim().TrimStart('v', 'V')
+Set-Location $RepoRoot
 
-if ($newVersion -notmatch '^\d+\.\d+\.\d+$') {
-    Write-Host "BLAD: Wersja musi miec format X.Y.Z (np. 2.2.2 lub 2.2.3)" -ForegroundColor Red
-    exit 1
+$ProjPath = Join-Path $RepoRoot "GhostSocket.App\GhostSocket.App.csproj"
+$PublishDir = Join-Path $RepoRoot "publish\win-x64"
+
+if (-not (Test-Path $ProjPath)) {
+    throw "Nie znaleziono pliku projektu: $ProjPath"
 }
 
-# 2. Aktualizacja wersji w GhostSocket.App.csproj
-$csproj = $csproj -replace '<Version>[^<]+</Version>', "<Version>$newVersion</Version>"
-$csproj = $csproj -replace '<AssemblyVersion>[^<]+</AssemblyVersion>', "<AssemblyVersion>$newVersion.0</AssemblyVersion>"
-$csproj = $csproj -replace '<FileVersion>[^<]+</FileVersion>', "<FileVersion>$newVersion.0</FileVersion>"
-Set-Content -Path $CsprojPath -Value $csproj -NoNewline
-Write-Host "OK: Ustawiono wersje $newVersion w GhostSocket.App.csproj" -ForegroundColor Green
+# 1. Sprawdzenie GitHub CLI (gh)
+if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+    throw "Brak GitHub CLI (gh). Zainstaluj: winget install --id GitHub.cli"
+}
+gh auth status | Out-Null
 
-# 3. Czyszczenie i publikacja portable ZIP
-if (Test-Path $PublishDir) { Remove-Item $PublishDir -Recurse -Force }
-if (Test-Path $VpkDir)     { Remove-Item $VpkDir -Recurse -Force }
-New-Item -ItemType Directory -Path $Artifacts -Force | Out-Null
+# 2. Ustalenie wersji (jeśli nie podano, podbija ostatni tag vX.Y.Z o +1 w patch)
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    $latestTag = git tag --sort=-creatordate | Select-Object -First 1
+    if ($latestTag -match '^v?(\d+)\.(\d+)\.(\d+)$') {
+        $major = [int]$Matches[1]
+        $minor = [int]$Matches[2]
+        $patch = [int]$Matches[3] + 1
+        $Version = "$major.$minor.$patch"
+    } else {
+        $Version = "2.2.3"
+    }
+}
+$Tag = if ($Version.StartsWith("v")) { $Version } else { "v$Version" }
+$CleanVer = $Tag.TrimStart("v")
 
-$ZipPath = Join-Path $Artifacts "GhostSocket-Windows-v$newVersion-win-x64-portable.zip"
-if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
+Write-Host "=== GhostSocket-Windows Release: $Tag ===" -ForegroundColor Cyan
 
-Write-Host "`n[1/4] Publikowanie wersji portable (self-contained win-x64)..." -ForegroundColor Cyan
-dotnet publish $CsprojPath `
+# 3. Upewnij się, że publish/ jest w .gitignore
+if (-not (Test-Path ".gitignore") -or -not ((Get-Content ".gitignore" -Raw) -match '(?m)^publish/?$')) {
+    Add-Content -Path ".gitignore" -Value "`npublish/"
+}
+
+# 4. Synchronizacja kodu z GitHubem (bez binarek z publish/)
+git add -A
+$status = git status --porcelain
+if (-not [string]::IsNullOrWhiteSpace($status)) {
+    git commit -m "Release $Tag - $Notes"
+}
+git push origin main
+
+# 5. Budowanie Release win-x64 (self-contained single-file)
+Write-Host "`n=== Budowanie GhostSocket.App.exe ($Tag) ===" -ForegroundColor Cyan
+if (Test-Path $PublishDir) {
+    Remove-Item -Recurse -Force $PublishDir
+}
+
+dotnet publish $ProjPath `
     -c Release `
     -r win-x64 `
     --self-contained true `
-    -p:PublishSingleFile=false `
-    -p:DebugType=none `
-    -p:DebugSymbols=false `
+    -p:PublishSingleFile=true `
+    -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:Version=$CleanVer `
     -o $PublishDir
 
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "BLAD: dotnet publish nie powiodlo sie." -ForegroundColor Red
-    exit $LASTEXITCODE
+    throw "dotnet publish zakończył się błędem."
 }
 
-Write-Host "[2/4] Pakowanie archiwum ZIP..." -ForegroundColor Cyan
-Compress-Archive -Path "$PublishDir\*" -DestinationPath $ZipPath -CompressionLevel Optimal
-Write-Host "OK: $ZipPath" -ForegroundColor Green
+$ExePath = Join-Path $PublishDir "GhostSocket.App.exe"
+if (-not (Test-Path $ExePath)) {
+    throw "Nie znaleziono zbudowanego pliku: $ExePath"
+}
 
-# 4. Instalator Velopack (Setup.exe) z --runtime win-x64
-$releaseAssets = @($ZipPath)
-$vpkCmd = Get-Command vpk -ErrorAction SilentlyContinue
-if ($vpkCmd) {
-    Write-Host "[3/4] Budowanie instalatora Velopack (win-x64)..." -ForegroundColor Cyan
-    New-Item -ItemType Directory -Path $VpkDir -Force | Out-Null
-    vpk pack `
-        --packId "GhostSocket" `
-        --packVersion $newVersion `
-        --packDir $PublishDir `
-        --mainExe "GhostSocket.App.exe" `
-        --packTitle "GhostSocket" `
-        --runtime win-x64 `
-        --outputDir $VpkDir
+# 6. Pakowanie do ZIP (portable)
+$ZipName = "GhostSocket-Windows-$Tag-win-x64-portable.zip"
+$ZipPath = Join-Path $RepoRoot "publish\$ZipName"
+if (Test-Path $ZipPath) {
+    Remove-Item -Force $ZipPath
+}
+Write-Host "`n=== Pakowanie $ZipName ===" -ForegroundColor Cyan
+Compress-Archive -Path "$PublishDir\*" -DestinationPath $ZipPath -Force
 
-    if ($LASTEXITCODE -eq 0) {
-        $setupFiles = Get-ChildItem -Path $VpkDir -Filter "*Setup.exe" -File
-        foreach ($sf in $setupFiles) {
-            $releaseAssets += $sf.FullName
-            Write-Host "OK: $($sf.FullName)" -ForegroundColor Green
-        }
-    } else {
-        Write-Host "UWAGA: vpk pack zwrocil blad - w Release trafi samo archiwum ZIP." -ForegroundColor Yellow
-    }
+# 7. Tag i publikacja na GitHub Releases (EXE + ZIP)
+Write-Host "`n=== Publikacja tagu $Tag i Release na GitHubie ===" -ForegroundColor Cyan
+$tagExists = git tag -l $Tag
+if ([string]::IsNullOrWhiteSpace($tagExists)) {
+    git tag $Tag
+    git push origin $Tag
 } else {
-    Write-Host "[3/4] Pominieto instalator Setup.exe (brak 'vpk' w PATH)." -ForegroundColor Yellow
+    git push origin $Tag --force
 }
 
-# 5. Git commit, tag, push i GitHub Release
-Write-Host "`n[4/4] Git commit, tag v$newVersion i publikacja na GitHubie..." -ForegroundColor Cyan
-git -C $RepoRoot add -A
-git -C $RepoRoot reset -- artifacts/
-
-$hasChanges = (git -C $RepoRoot status --porcelain)
-if ($hasChanges) {
-    git -C $RepoRoot commit -m "Release v$newVersion"
+$releaseExists = $false
+try {
+    gh release view $Tag | Out-Null
+    $releaseExists = $true
+} catch {
+    $releaseExists = $false
 }
 
-git -C $RepoRoot tag -f "v$newVersion"
-git -C $RepoRoot push origin main
-git -C $RepoRoot push origin "v$newVersion" --force
-
-$ghCmd = Get-Command gh -ErrorAction SilentlyContinue
-if ($ghCmd) {
-    $tagExists = $false
-    try {
-        gh release view "v$newVersion" --repo aysman/GhostSocket-Windows 2>$null | Out-Null
-        if ($LASTEXITCODE -eq 0) { $tagExists = $true }
-    } catch {}
-
-    if ($tagExists) {
-        gh release upload "v$newVersion" @releaseAssets --clobber --repo aysman/GhostSocket-Windows
-        Write-Host "`nOK: Zaktualizowano pliki w istniejacym Release v$newVersion!" -ForegroundColor Green
-    } else {
-        gh release create "v$newVersion" @releaseAssets `
-            --title "GhostSocket v$newVersion" `
-            --generate-notes `
-            --repo aysman/GhostSocket-Windows
-        Write-Host "`nOK: Utworzono nowy Release v$newVersion na GitHubie!" -ForegroundColor Green
-    }
+if ($releaseExists) {
+    gh release upload $Tag $ExePath $ZipPath --clobber
 } else {
-    Write-Host "UWAGA: Brak 'gh' CLI. Pliki do recznego wrzucenia:" -ForegroundColor Yellow
-    $releaseAssets | ForEach-Object { Write-Host "  - $_" }
+    gh release create $Tag $ExePath $ZipPath --title "GhostSocket $Tag" --notes $Notes
 }
+
+Write-Host "`nOK: Wydanie $Tag opublikowane na GitHubie wraz z EXE i ZIP!" -ForegroundColor Green
