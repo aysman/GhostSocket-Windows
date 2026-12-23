@@ -292,6 +292,12 @@ public sealed class TerminalSessionView : Grid, IDisposable
 
     private void OnTerminalPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            ToggleSearchBar();
+            e.Handled = true;
+            return;
+        }
         if ((e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control) ||
             (e.Key == Key.Insert && Keyboard.Modifiers == ModifierKeys.Shift))
         {

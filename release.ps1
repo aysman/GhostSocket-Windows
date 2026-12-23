@@ -168,18 +168,18 @@ if (Get-Command gh -ErrorAction SilentlyContinue) {
 
         if ($releaseExists) {
             Write-Host "==> Nadpisywanie istniejących plików w release v$NewVer..." -ForegroundColor Cyan
-            gh release upload "v$NewVer" $ZipPath $ExeDistPath $SrcPath `
+            gh release upload "v$NewVer" $ZipPath $ExeDistPath `
                 --repo $RepoReleases `
                 --clobber
         } else {
             $NotesFile = Join-Path $ProjectDir "RELEASE_NOTES.md"
             if ((Test-Path $NotesFile) -and ((Get-Item $NotesFile).Length -gt 0)) {
-                gh release create "v$NewVer" $ZipPath $ExeDistPath $SrcPath `
+                gh release create "v$NewVer" $ZipPath $ExeDistPath `
                     --repo $RepoReleases `
                     --title "GhostSocket $NewVer" `
                     --notes-file $NotesFile
             } else {
-                gh release create "v$NewVer" $ZipPath $ExeDistPath $SrcPath `
+                gh release create "v$NewVer" $ZipPath $ExeDistPath `
                     --repo $RepoReleases `
                     --title "GhostSocket $NewVer" `
                     --notes "Release $NewVer"
