@@ -75,6 +75,7 @@
             </MenuItem>
 
             <MenuItem x:Name="MenuHelp" Header="_Help">
+                <MenuItem Header="Sprawdź aktualizacje..." Click="CheckForUpdates_Click" />
                 <MenuItem x:Name="MenuHelpAbout" Header="About GhostSocket" Click="About_Click" />
             </MenuItem>
         </Menu>

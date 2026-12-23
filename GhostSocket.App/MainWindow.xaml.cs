@@ -1576,10 +1576,12 @@ public partial class MainWindow : FluentWindow
 
     private void About_Click(object sender, RoutedEventArgs e)
     {
+        var ver = GhostSocket.App.Services.GitHubUpdateChecker.GetCurrentVersionString();
         DarkDialogWindow.Show(
             this,
-            "About GhostSocket",
-            "GhostSocket for Windows (.NET 9)\nCompatible with mRemoteNG XML (AES-256-GCM) and macOS Credential Vault.");
+            "O programie GhostSocket",
+            $"GhostSocket dla Windows\nWersja: v{ver}\nRepozytorium: https://github.com/aysman/GhostSocket-Windows"
+        );
     }
 
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();
@@ -1651,5 +1653,10 @@ public partial class MainWindow : FluentWindow
         {
             DarkDialogWindow.Show(this, "Up to Date", $"You are running the latest version (v{result.CurrentVersion}).");
         }
+    }
+
+    private async void CheckForUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        await CheckForAppUpdatesAsync(showIfUpToDate: true);
     }
 }

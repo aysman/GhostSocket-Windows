@@ -146,8 +146,9 @@ public sealed class TerminalSessionView : Grid, IDisposable
         string clean = AnsiEscapeRegex.Replace(chunk, "");
         ProcessText(clean);
         TrimBufferIfNeeded();
-        _terminalBox.CaretPosition = _terminalBox.Document.ContentEnd;
         _terminalBox.ScrollToEnd();
+        if (_terminalBox.IsKeyboardFocused)
+            _terminalBox.CaretPosition = _terminalBox.Document.ContentEnd;
     }
 
     private void ProcessText(string text)
@@ -168,7 +169,7 @@ public sealed class TerminalSessionView : Grid, IDisposable
                 }
                 else
                 {
-                    _currentLine.Clear();
+                    // Ignoruj samotne \r z urzadzen sieciowych (np. Cisco ISE / FTD), zeby nie kasowalo bufora linii
                     lineDirty = true;
                 }
             }
@@ -273,6 +274,8 @@ public sealed class TerminalSessionView : Grid, IDisposable
 
     private void OnTerminalPreviewTextInput(object sender, TextCompositionEventArgs e)
     {
+        if (!_terminalBox.IsKeyboardFocused)
+            _terminalBox.Focus();
         if (!string.IsNullOrEmpty(e.Text))
         {
             _transport.SendText(e.Text);
