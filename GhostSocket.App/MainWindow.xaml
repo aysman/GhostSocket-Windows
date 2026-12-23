@@ -82,7 +82,8 @@
 
         <!-- Unified Toolbar -->
         <Border Grid.Row="2" Background="#1D2028" BorderBrush="#2A303D" BorderThickness="0,0,0,1" Padding="10,6">
-            <DockPanel x:Name="ToolbarDock">
+            <ScrollViewer x:Name="ToolbarScrollViewer" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" CanContentScroll="False">
+                <DockPanel x:Name="ToolbarDock">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
                     <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
                         <TextBlock x:Name="ActiveFileTitle" Text="confCons.xml" FontSize="12" FontWeight="SemiBold" Foreground="#F1F5F9" HorizontalAlignment="Right" />
@@ -142,8 +143,7 @@
 
                     <ui:Button x:Name="ToolbarConnectBtn" Content="▶ Connect" Appearance="Primary" Padding="12,5" Click="ConnectSelected_Click" />
                 </StackPanel>
-            </DockPanel>
-        </Border>
+            </DockPanel></ScrollViewer></Border>
 
         <!-- Main Split Area -->
         <Grid Grid.Row="3">
@@ -169,7 +169,7 @@
                             Padding="10,8">
                         <StackPanel x:Name="ConnectionStatusBarContent" />
                     </Border>
-                    <TreeView x:Name="ConnectionsTree"
+                    <TreeView x:Name="ConnectionsTree" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False"
                               Background="Transparent"
                               BorderThickness="0" FocusVisualStyle="{x:Null}"
                               KeyDown="ConnectionsTree_KeyDown"
@@ -282,8 +282,7 @@
                             </ContextMenu>
                         </TreeView.ContextMenu>
                     </TreeView>
-                </DockPanel>
-            </Border>
+                </DockPanel></Border>
 
             <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Stretch" Background="#20242E" />
 
@@ -301,7 +300,7 @@
 
                 <DockPanel x:Name="SessionsAreaHost" Visibility="Collapsed">
                     <Border x:Name="PanelTabBarBorder" DockPanel.Dock="Top" Background="#161920" BorderBrush="#262B36" BorderThickness="0,0,0,1" Padding="6,3" Visibility="Collapsed">
-                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
                             <StackPanel x:Name="PanelTabBarHost" Orientation="Horizontal" />
                         </ScrollViewer>
                     </Border>
@@ -358,8 +357,7 @@
                                 <TextBlock x:Name="MultiExecHeaderTitle" Text="MultiExec (0)" FontWeight="SemiBold" Foreground="#F1F5F9" VerticalAlignment="Center" Margin="0,0,14,0" />
                                 <CheckBox x:Name="MultiExecBroadcastCheck" Content="Broadcast input" IsChecked="True" Foreground="#CBD5E1" VerticalAlignment="Center" />
                             </StackPanel>
-                        </DockPanel>
-                    </Border>
+                        </DockPanel></Border>
                     <Grid x:Name="MultiExecGridHost" Grid.Row="1" />
                 </Grid>
             </Grid>
@@ -371,8 +369,7 @@
             <DockPanel VerticalAlignment="Center">
                 <TextBlock x:Name="RightStatusText" DockPanel.Dock="Right" Text="mRemoteNG XML 2.8 • AES-256-GCM" Foreground="#94A3B8" FontSize="11.5" />
                 <TextBlock x:Name="StatusText" Text="Ready" Foreground="#CBD5E1" FontSize="11.5" />
-            </DockPanel>
-        </Border>
+            </DockPanel></Border>
     </Grid>
 </ui:FluentWindow>
 

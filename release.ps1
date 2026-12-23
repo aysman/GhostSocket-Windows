@@ -14,11 +14,12 @@ if ([string]::IsNullOrWhiteSpace($ProjectDir)) {
 $ProjPath     = Join-Path $ProjectDir "GhostSocket.App\GhostSocket.App.csproj"
 $PublishDir   = Join-Path $ProjectDir "publish\win-x64"
 $DistDir      = Join-Path $ProjectDir "dist"
+$IssPath      = Join-Path $DistDir "GhostSocketSetup.iss"
 $RepoReleases = "aysman/GhostSocket-Windows"
 
 Set-Location $ProjectDir
 
-# 0a. Ostrzeżenie / blokada przy niezatwierdzonych zmianach w repozytorium
+# 0a. Blokada przy niezatwierdzonych zmianach w repozytorium
 $dirty = git status --porcelain 2>$null
 if (-not [string]::IsNullOrWhiteSpace($dirty)) {
     Write-Host "UWAGA: W repozytorium $ProjectDir są niezatwierdzone zmiany:" -ForegroundColor Yellow
@@ -30,7 +31,7 @@ if (-not [string]::IsNullOrWhiteSpace($dirty)) {
     Write-Host "==> Kontynuuję mimo niezatwierdzonych zmian (-Force)." -ForegroundColor Yellow
 }
 
-# 0b. Pobranie najwyższej opublikowanej wersji z GitHub Releases oraz bieżącej z .csproj
+# 0b. Pobranie najwyższej wersji z GitHub Releases oraz bieżącej z .csproj
 $GhTags = @()
 if (Get-Command gh -ErrorAction SilentlyContinue) {
     $rawTags = gh release list --repo $RepoReleases --limit 50 --json tagName -q '.[].tagName' 2>$null
@@ -59,7 +60,7 @@ $SuggestedVer = $CurrentVer
 Write-Host "==> Aktualna wersja w .csproj: $CurrentVer" -ForegroundColor Cyan
 Write-Host "==> Najwyższa opublikowana wersja na GitHubie: $HighestVer" -ForegroundColor Cyan
 
-# 1. Wybór wersji (argument CLI albo interaktywna propozycja — bez sztucznego podbijania)
+# 1. Wybór wersji (argument CLI albo interaktywna propozycja)
 if (-not [string]::IsNullOrWhiteSpace($NewVerArg)) {
     $NewVer = $NewVerArg.Trim() -replace '^v', ''
 } else {
@@ -74,7 +75,24 @@ if ($NewVer -notmatch '^\d+\.\d+(\.\d+)?$') {
 
 Write-Host "==> Wersja: $NewVer [poprzednio w .csproj: $CurrentVer]" -ForegroundColor Cyan
 
-# 2. Aktualizacja <Version> w GhostSocket.App.csproj
+# 2. Sprawdź ISCC.exe (Inno Setup) od razu przed buildem
+$Iscc = (Get-Command iscc -ErrorAction SilentlyContinue)?.Source
+if (-not $Iscc) {
+    $candidates = @(
+        "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+        "C:\Program Files\Inno Setup 6\ISCC.exe",
+        "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+    )
+    $Iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+if (-not $Iscc) {
+    Write-Host "BŁĄD: Nie znaleziono kompilatora Inno Setup (ISCC.exe)!" -ForegroundColor Red
+    Write-Host "Zainstaluj/przeinstaluj go: winget install --id JRSoftware.InnoSetup -e --force" -ForegroundColor Yellow
+    exit 1
+}
+Write-Host "==> Znaleziono Inno Setup: $Iscc" -ForegroundColor Cyan
+
+# 3. Aktualizacja <Version> w GhostSocket.App.csproj
 $rawCsproj = Get-Content $ProjPath -Raw
 if ($rawCsproj -match '<Version>[^<]*</Version>') {
     $rawCsproj = [regex]::Replace($rawCsproj, '<Version>[^<]*</Version>', "<Version>$NewVer</Version>", 1)
@@ -83,7 +101,7 @@ if ($rawCsproj -match '<Version>[^<]*</Version>') {
 }
 Set-Content -Path $ProjPath -Value $rawCsproj -NoNewline
 
-# 3. Kompilacja Release (win-x64, self-contained single-file)
+# 4. Kompilacja Release (win-x64, self-contained, NIE single-file)
 Write-Host "==> Kompilacja GhostSocket (Release, win-x64)..." -ForegroundColor Cyan
 if (Test-Path $PublishDir) {
     Remove-Item -Recurse -Force $PublishDir
@@ -93,8 +111,7 @@ dotnet publish $ProjPath `
     -c Release `
     -r win-x64 `
     --self-contained true `
-    -p:PublishSingleFile=true `
-    -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:PublishSingleFile=false `
     -p:Version=$NewVer `
     -o $PublishDir
 
@@ -103,13 +120,7 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
-$ExePath = Join-Path $PublishDir "GhostSocket.App.exe"
-if (-not (Test-Path $ExePath)) {
-    Write-Host "BŁĄD: Nie znaleziono zbudowanej aplikacji w $ExePath" -ForegroundColor Red
-    exit 1
-}
-
-# 4. Zatwierdzenie wersji w głównej gałęzi main oraz tagu v$NewVer
+# 5. Zatwierdzenie wersji w głównej gałęzi main oraz tagu v$NewVer
 $CurrentBranch = (git rev-parse --abbrev-ref HEAD).Trim()
 $csprojDirty = git status --porcelain $ProjPath 2>$null
 if (-not [string]::IsNullOrWhiteSpace($csprojDirty)) {
@@ -129,57 +140,60 @@ git tag -f "v$NewVer"
 git push origin main
 git push -f origin "v$NewVer"
 
-# 5. Pakowanie ZIP (portable), EXE oraz czystego archiwum kodu źródłowego do dist/
+# 6. Pakowanie portable ZIP i kompilacja instalatora Setup.exe przez Inno Setup
 New-Item -ItemType Directory -Path $DistDir -Force | Out-Null
-$ZipName = "GhostSocket-Windows-v$NewVer-win-x64-portable.zip"
-$ZipPath = Join-Path $DistDir $ZipName
-$ExeDistName = "GhostSocket-Windows-v$NewVer-win-x64.exe"
-$ExeDistPath = Join-Path $DistDir $ExeDistName
-$SrcName = "GhostSocket-$NewVer-source.zip"
-$SrcPath = Join-Path $DistDir $SrcName
+$ZipName   = "GhostSocket-Windows-v$NewVer-win-x64-portable.zip"
+$ZipPath   = Join-Path $DistDir $ZipName
+$SetupName = "GhostSocket-win-Setup.exe"
+$SetupPath = Join-Path $DistDir $SetupName
 
-Remove-Item -Force -ErrorAction SilentlyContinue $ZipPath, $ExeDistPath, $SrcPath
+Remove-Item -Force -ErrorAction SilentlyContinue $ZipPath, $SetupPath
 
 Write-Host "==> Pakowanie $ZipName..." -ForegroundColor Cyan
 Compress-Archive -Path "$PublishDir\*" -DestinationPath $ZipPath -Force
 
-Write-Host "==> Kopiowanie $ExeDistName..." -ForegroundColor Cyan
-Copy-Item -Path $ExePath -Destination $ExeDistPath -Force
+if (-not (Test-Path $IssPath)) {
+    Write-Host "BŁĄD: Brak pliku $IssPath" -ForegroundColor Red
+    exit 1
+}
 
-Write-Host "==> Pakowanie aktualnego kodu źródłowego $SrcName..." -ForegroundColor Cyan
-git archive --format=zip --prefix="GhostSocket-$NewVer/" -o $SrcPath HEAD
+Write-Host "==> Kompilowanie instalatora $SetupName przez Inno Setup..." -ForegroundColor Cyan
+& $Iscc "/DMyAppVersion=$NewVer" "/DMyOutputBaseFilename=GhostSocket-win-Setup" $IssPath
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $SetupPath)) {
+    Write-Host "BŁĄD: Kompilacja instalatora Inno Setup nie powiodła się." -ForegroundColor Red
+    exit 1
+}
 
 Write-Host ""
 Write-Host "==================================================================" -ForegroundColor Green
 Write-Host "GOTOWE! Paczki:" -ForegroundColor Green
+Write-Host "  - Instalator:   $SetupPath"
 Write-Host "  - Portable ZIP: $ZipPath"
-Write-Host "  - Single EXE:   $ExeDistPath"
-Write-Host "  - Kod źródł.:   $SrcPath"
 Write-Host "==================================================================" -ForegroundColor Green
 Write-Host ""
 
-# 6. Interaktywna publikacja na GitHub Releases (jak w release.sh na macOS)
+# 7. Interaktywna publikacja na GitHub Releases
 if (Get-Command gh -ErrorAction SilentlyContinue) {
-    $Resp = Read-Host "Czy opublikować release v$NewVer (ZIP + EXE + źródła) w $RepoReleases? [t/N]"
+    $Resp = Read-Host "Czy opublikować release v$NewVer (Setup.exe + portable ZIP) w $RepoReleases? [t/N]"
     if ($Resp -match '^[tTyY]$') {
         $releaseExists = $false
         gh release view "v$NewVer" --repo $RepoReleases 2>$null | Out-Null
         if ($LASTEXITCODE -eq 0) { $releaseExists = $true }
 
         if ($releaseExists) {
-            Write-Host "==> Nadpisywanie istniejących plików w release v$NewVer..." -ForegroundColor Cyan
-            gh release upload "v$NewVer" $ZipPath $ExeDistPath `
+            Write-Host "==> Nadpisywanie plików w release v$NewVer..." -ForegroundColor Cyan
+            gh release upload "v$NewVer" $SetupPath $ZipPath `
                 --repo $RepoReleases `
                 --clobber
         } else {
             $NotesFile = Join-Path $ProjectDir "RELEASE_NOTES.md"
             if ((Test-Path $NotesFile) -and ((Get-Item $NotesFile).Length -gt 0)) {
-                gh release create "v$NewVer" $ZipPath $ExeDistPath `
+                gh release create "v$NewVer" $SetupPath $ZipPath `
                     --repo $RepoReleases `
                     --title "GhostSocket $NewVer" `
                     --notes-file $NotesFile
             } else {
-                gh release create "v$NewVer" $ZipPath $ExeDistPath `
+                gh release create "v$NewVer" $SetupPath $ZipPath `
                     --repo $RepoReleases `
                     --title "GhostSocket $NewVer" `
                     --notes "Release $NewVer"

@@ -37,7 +37,11 @@ public partial class MainWindow : FluentWindow
         var setLangInit = typeof(L10n).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
             .FirstOrDefault(m => m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == typeof(AppLanguage));
         setLangInit?.Invoke(null, new object[] { savedLang });
-        InitializeComponent(); try { var pngFile = System.IO.Path.Combine(AppContext.BaseDirectory, "Resources", "GhostSocket.png"); if (System.IO.File.Exists(pngFile)) Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri(pngFile, UriKind.Absolute)); } catch { }
+        InitializeComponent();
+            AddHandler(FrameworkElement.RequestBringIntoViewEvent, new RequestBringIntoViewEventHandler((_, e) =>
+            {
+                if (e.OriginalSource is TreeViewItem) e.Handled = true;
+            }), true); try { var pngFile = System.IO.Path.Combine(AppContext.BaseDirectory, "Resources", "GhostSocket.png"); if (System.IO.File.Exists(pngFile)) Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri(pngFile, UriKind.Absolute)); } catch { }
         Width = Math.Clamp(SystemParameters.WorkArea.Width * 0.68, 960, 1220);
         Height = Math.Clamp(SystemParameters.WorkArea.Height * 0.72, 600, 760);
 
@@ -1810,7 +1814,10 @@ public partial class MainWindow : FluentWindow
         MultiExecGridHost.Children.Clear();
         _isMultiExecActive = false;
 
+                var restoredViews = _multiExecBindings.Select(x => x.View).Where(v => v != null).Distinct().ToList();
+        foreach (var v in restoredViews) v.ResetAfterMultiExec();
         MultiExecHost.Visibility = Visibility.Collapsed;
+        RestoreTerminalsAfterMultiExec(restoredViews);
         SessionsSplitGrid.Visibility = (SessionsTabControl.Items.Count > 0 || SessionsTabControl2.Items.Count > 0)
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -2199,5 +2206,30 @@ public partial class MainWindow : FluentWindow
     {
         if (!string.IsNullOrEmpty(_sessionLogActivePath) && System.IO.File.Exists(_sessionLogActivePath))
             System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{_sessionLogActivePath}\"");
+    }
+
+    private void RestoreTerminalsAfterMultiExec(IEnumerable<TerminalSessionView>? sessions = null)
+    {
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() =>
+        {
+            if (sessions != null)
+            {
+                foreach (var view in sessions)
+                {
+                    if (view == null) continue;
+                    view.IsEnabled = true;
+                    view.Visibility = Visibility.Visible;
+                    view.Focusable = true;
+                    view.InvalidateMeasure();
+                    view.InvalidateArrange();
+                }
+            }
+
+            if (Content is FrameworkElement root)
+            {
+                root.InvalidateMeasure();
+                root.InvalidateArrange();
+            }
+        }));
     }
 }

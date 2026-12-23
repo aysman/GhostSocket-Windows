@@ -611,4 +611,18 @@ public sealed class TerminalSessionView : Grid, IDisposable
             _logWriter.Write(line);
         }
     }
+
+    public void ResetAfterMultiExec()
+    {
+        IsEnabled = true;
+        Visibility = Visibility.Visible;
+        Focusable = true;
+        _terminalBox.IsEnabled = true;
+        _terminalBox.IsReadOnly = true;
+        _terminalBox.Focusable = true;
+        _terminalBox.Visibility = Visibility.Visible;
+        InvalidateMeasure();
+        InvalidateArrange();
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(FocusTerminal));
+    }
 }
