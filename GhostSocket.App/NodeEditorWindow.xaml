@@ -121,7 +121,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="LblPanel" Grid.Column="0" Text="Tab Group / Panel" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
-                            <ui:TextBox Grid.Column="1" x:Name="PanelBox" PlaceholderText="General" />
+                            <DockPanel Grid.Column="1"><CheckBox x:Name="InheritPanelCheck" Content="Inherit" DockPanel.Dock="Right" Margin="10,0,0,0" VerticalAlignment="Center" Checked="InheritPanelCheck_Changed" Unchecked="InheritPanelCheck_Changed" /><ui:TextBox x:Name="PanelBox" PlaceholderText="General" /></DockPanel>
                         </Grid>
 
                         <Grid Margin="0,0,0,10">
@@ -187,7 +187,22 @@
                         </Grid>
 
                         <!-- SSH-only Tunneling & Opening Command -->
-                        <StackPanel x:Name="SshConnectionSection">
+                                            <!-- Shared folder (RDP) -->
+                    <Grid x:Name="SharedFolderRdpRow" Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="160"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Foreground="#CBD5E1" Grid.Column="0" Text="Shared folder (RDP)" VerticalAlignment="Center"/>
+                        <DockPanel Grid.Column="1" Margin="0,0,12,0">
+                            <Button Click="ClearNodeSharedFolder_Click" Content="✕" DockPanel.Dock="Right" Margin="4,0,0,0" Padding="8,5" x:Name="ClearNodeSharedFolderBtn"/>
+                            <Button Click="BrowseNodeSharedFolder_Click" Content="Browse..." DockPanel.Dock="Right" Margin="6,0,0,0" Padding="10,5" x:Name="BrowseNodeSharedFolderBtn"/>
+                            <TextBox VerticalAlignment="Center" x:Name="SharedFolderBox"/>
+                        </DockPanel>
+                        <CheckBox Checked="InheritSharedFolderCheck_Changed" Content="Inherit" Grid.Column="2" Unchecked="InheritSharedFolderCheck_Changed" VerticalAlignment="Center" x:Name="InheritSharedFolderCheck"/>
+                    </Grid>
+                    <StackPanel x:Name="SshConnectionSection">
                             <Separator Margin="0,8,0,12" />
                             <TextBlock Text="SSH Jump Host &amp; Startup Command" FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,0,0,10" />
 
@@ -362,7 +377,7 @@
                                         </StackPanel>
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
-                            </ComboBox><CheckBox x:Name="InheritIconCheck" Content="Dziedzicz ikonę z folderu nadrzędnego" Margin="0,6,0,0" Checked="InheritIconCheck_Changed" Unchecked="InheritIconCheck_Changed" /></StackPanel>
+                            </ComboBox><CheckBox x:Name="InheritIconCheck" Content="Inherit icon from parent folder" Margin="0,6,0,0" Checked="InheritIconCheck_Changed" Unchecked="InheritIconCheck_Changed" /></StackPanel>
                         </Grid>
 
                         <Grid x:Name="CliHighlightRow" Margin="0,0,0,10">
@@ -432,7 +447,7 @@
                             </StackPanel>
                         </Grid>
                     </StackPanel>
-                </StackPanel>
+</StackPanel>
             </ScrollViewer>
         </Grid>
 
@@ -449,6 +464,7 @@
         </Border>
     </Grid>
 </ui:FluentWindow>
+
 
 
 

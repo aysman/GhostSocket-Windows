@@ -149,6 +149,10 @@
                                 <ComboBoxItem Content="25 000" Tag="25000" />
                                 <ComboBoxItem Content="50 000" Tag="50000" />
                                 <ComboBoxItem Content="100 000" Tag="100000" />
+                        <ComboBoxItem Content="250 000" Tag="250000" />
+                        <ComboBoxItem Content="500 000" Tag="500000" />
+                        <ComboBoxItem Content="750 000" Tag="750000" />
+                        <ComboBoxItem Content="1 000 000" Tag="1000000" />
                             </ComboBox>
                         </Grid>
 

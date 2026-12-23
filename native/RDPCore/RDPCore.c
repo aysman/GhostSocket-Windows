@@ -1034,7 +1034,7 @@ static char *dupstr(const char *s) {
     return p;
 }
 
-RDPCore *rdpcore_create(const char *host, int port, const char *user,
+RDPCORE_API RDPCore *rdpcore_create(const char *host, int port, const char *user,
                         const char *domain, const char *pass,
                         int width, int height, int scalePercent,
                         const char *sharePath, int useLegacyGraphics,
@@ -1518,3 +1518,17 @@ void rdpcore_key_special(RDPCore *core, int key, bool down) {
 }
 
 
+
+
+RDPCORE_API int32_t rdpcore_get_abi_info(RDPCoreAbiInfo *out) {
+    if (!out) {
+        return -1;
+    }
+    out->structSize = (uint32_t)sizeof(RDPCoreAbiInfo);
+    out->abiVersion = RDPCORE_ABI_VERSION;
+    out->statsStructSize = 0;
+#ifdef RDPCORE_HAS_STATS
+    out->statsStructSize = (uint32_t)sizeof(RDPCoreStats);
+#endif
+    return 0;
+}

@@ -8,7 +8,7 @@ using System.Xml.Linq;
 
 namespace GhostSocket.Core;
 
-public sealed record ConnectionHop(string User, string Host, int Port, string Password)
+public sealed record ConnectionHop(string User, string Host, int Port, string Password, string? PrivateKeyPath = null)
 {
     public string Spec
     {
@@ -28,27 +28,91 @@ public static class ConnectionHopResolver
         Func<string, MRNGNode?> resolveNode,
         Func<MRNGNode, string> decryptPassword)
     {
-        if (node.ProtocolType is not ("SSH1" or "SSH2")) return new();
+        if (node.ProtocolType is not ("SSH1" or "SSH2" or "SFTP")) return new();
         return node.JumpChain(resolveNode)
-            .Select(hop => new ConnectionHop(hop.Username, hop.Hostname, hop.Port, decryptPassword(hop)))
+            .Select(hop => new ConnectionHop(
+                hop.Username,
+                hop.Hostname,
+                hop.Port,
+                decryptPassword(hop),
+                string.IsNullOrWhiteSpace(hop.SshKeyPath) ? null : hop.SshKeyPath))
             .ToList();
     }
 }
 
 public static class MacroExpander
 {
+    public static string QuoteArg(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return "\"\"";
+        return "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    }
+
+    public static bool ContainsPasswordMacro(string template) =>
+        template.Contains("%password%", StringComparison.OrdinalIgnoreCase);
+
+    public static Dictionary<string, string> SanitizedEnvironment(IDictionary<string, string>? source = null)
+    {
+        var allowedExact = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC",
+            "USERPROFILE", "HOME", "HOMEDRIVE", "HOMEPATH", "USERNAME",
+            "TEMP", "TMP", "APPDATA", "LOCALAPPDATA", "TERM", "COLORTERM",
+            "LANG", "SSH_AUTH_SOCK"
+        };
+        string[] secretFragments =
+        [
+            "TOKEN", "SECRET", "PASSWORD", "PASSWD",
+            "CREDENTIAL", "API_KEY", "APIKEY", "PRIVATE_KEY",
+            "AWS_", "GITHUB_", "OPENAI_", "ANTHROPIC_", "GEMINI_"
+        ];
+
+        var clean = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (source is not null)
+        {
+            foreach (var kv in source)
+            {
+                if (secretFragments.Any(f => kv.Key.Contains(f, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                if (allowedExact.Contains(kv.Key) || kv.Key.StartsWith("LC_", StringComparison.OrdinalIgnoreCase))
+                    clean[kv.Key] = kv.Value;
+            }
+        }
+        else
+        {
+            foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
+            {
+                if (entry.Key is not string key || entry.Value is not string val) continue;
+                if (secretFragments.Any(f => key.Contains(f, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                if (allowedExact.Contains(key) || key.StartsWith("LC_", StringComparison.OrdinalIgnoreCase))
+                    clean[key] = val;
+            }
+        }
+
+        clean.TryAdd("TERM", "xterm-256color");
+        return clean;
+    }
+
     public static string SubstituteMacros(string template, MRNGNode node)
     {
-        var map = new Dictionary<string, string>(StringComparer.Ordinal)
+        string uri = string.IsNullOrEmpty(node.Hostname)
+            ? ""
+            : $"{node.ProtocolType.ToLowerInvariant()}://{node.Hostname}:{node.Port}";
+
+        var map = new (string Key, string Value)[]
         {
-            ["%Host%"] = node.Hostname,
-            ["%Hostname%"] = node.Hostname,
-            ["%Username%"] = node.Username,
-            ["%User%"] = node.Username,
-            ["%Port%"] = node.Port.ToString(),
-            ["%Domain%"] = node.Domain,
-            ["%Name%"] = node.Name,
-            ["%Description%"] = node.Descr,
+            ("%hostname%", node.Hostname),
+            ("%host%", node.Hostname),
+            ("%username%", node.Username),
+            ("%user%", node.Username),
+            ("%port%", node.Port.ToString()),
+            ("%domain%", node.Domain),
+            ("%name%", node.Name),
+            ("%description%", node.Descr),
+            ("%uri%", uri),
+            ("%macaddress%", node.Attributes.GetValueOrDefault("MacAddress") ?? ""),
+            ("%userfield%", node.Attributes.GetValueOrDefault("UserField") ?? "")
         };
 
         var result = new StringBuilder(template.Length + 32);
@@ -87,12 +151,13 @@ public static class MacroExpander
             {
                 string? matchedKey = null;
                 string? matchedVal = null;
-                foreach (var kv in map)
+                var remaining = template.AsSpan(i);
+                foreach (var (key, value) in map)
                 {
-                    if (template.AsSpan(i).StartsWith(kv.Key, StringComparison.Ordinal))
+                    if (remaining.StartsWith(key, StringComparison.OrdinalIgnoreCase))
                     {
-                        matchedKey = kv.Key;
-                        matchedVal = kv.Value;
+                        matchedKey = key;
+                        matchedVal = value;
                         break;
                     }
                 }
@@ -102,8 +167,8 @@ public static class MacroExpander
                     result.Append(quoteState switch
                     {
                         '"' => matchedVal.Replace("\\", "\\\\").Replace("\"", "\\\""),
-                        '\'' => matchedVal,
-                        _ => matchedVal.Contains(' ') ? $"\"{matchedVal}\"" : matchedVal
+                        '\'' => matchedVal.Replace("'", "''"),
+                        _ => matchedVal.Contains(' ') ? QuoteArg(matchedVal) : matchedVal
                     });
                     i += matchedKey.Length;
                     continue;
@@ -403,20 +468,24 @@ public static class RoyalTSImporter
 
 public static class BackupManager
 {
-    public static void CreateRollingBackup(string sourceXmlPath, int maxBackups = 20)
+    private const int TimestampLength = 17; // yyyy-MM-dd_HHmmss
+
+    public static void CreateRollingBackup(string sourceXmlPath, int maxBackups = 10)
     {
-        if (!File.Exists(sourceXmlPath)) return;
+        if (maxBackups <= 0 || !File.Exists(sourceXmlPath)) return;
 
         string dir = Path.Combine(Path.GetDirectoryName(sourceXmlPath) ?? ".", "Backups");
         Directory.CreateDirectory(dir);
 
         string baseName = Path.GetFileNameWithoutExtension(sourceXmlPath);
-        string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
-        string dest = Path.Combine(dir, $"{baseName}_{stamp}.xml");
+        string stamp = DateTime.Now.ToString("yyyy-MM-dd_HHmmss");
+        string dest = Path.Combine(dir, $"{baseName}-{stamp}.xml");
         File.Copy(sourceXmlPath, dest, overwrite: true);
 
+        string prefix = baseName + "-";
         var files = new DirectoryInfo(dir)
-            .GetFiles($"{baseName}_*.xml")
+            .GetFiles($"{baseName}-*.xml")
+            .Where(f => IsBackupFileName(f.Name, prefix))
             .OrderByDescending(f => f.Name, StringComparer.Ordinal)
             .Skip(maxBackups);
 
@@ -424,5 +493,19 @@ public static class BackupManager
         {
             try { old.Delete(); } catch { /* ignore */ }
         }
+    }
+
+    private static bool IsBackupFileName(string fileName, string prefix)
+    {
+        if (!fileName.StartsWith(prefix, StringComparison.Ordinal) ||
+            !fileName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        int stampLen = fileName.Length - prefix.Length - 4;
+        if (stampLen != TimestampLength) return false;
+        string stamp = fileName.Substring(prefix.Length, TimestampLength);
+        return DateTime.TryParseExact(stamp, "yyyy-MM-dd_HHmmss",
+            System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out _);
     }
 }

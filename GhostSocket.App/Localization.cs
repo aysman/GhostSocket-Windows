@@ -16,6 +16,8 @@ public enum AppLanguage
 public static class L10n
 {
     public static AppLanguage CurrentLanguage { get; private set; } = DetectSystemLanguage();
+    private static IReadOnlyDictionary<string, string> _externalStrings =
+        StringsFileLoader.Load(StringsFileLoader.GetLanguageCode(CurrentLanguage));
 
     public static event Action? LanguageChanged;
 
@@ -41,6 +43,8 @@ public static class L10n
 
     public static string T(string key)
     {
+        if (_externalStrings.TryGetValue(key, out var extValue))
+            return extValue;
         if (Strings.TryGetValue(key, out var map) && map.TryGetValue(CurrentLanguage, out var value))
             return value;
         if (Strings.TryGetValue(key, out var fallbackMap) && fallbackMap.TryGetValue(AppLanguage.English, out var en))

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
@@ -28,7 +29,10 @@ public sealed class SshSessionClient : ITerminalTransport
     private readonly int _port;
     private readonly string _username;
     private readonly string _password;
+    private readonly string? _privateKeyPath;
     private readonly IReadOnlyList<ConnectionHop> _jumpHops;
+    private readonly SshKnownHostsStore _knownHosts;
+    private readonly Func<HostKeyCheckResult, bool>? _confirmHostKey;
 
     private readonly List<SshClient> _jumpClients = new();
     private readonly List<ForwardedPortLocal> _forwardedPorts = new();
@@ -46,52 +50,125 @@ public sealed class SshSessionClient : ITerminalTransport
         int port,
         string username,
         string password,
-        IReadOnlyList<ConnectionHop>? jumpHops = null)
+        IReadOnlyList<ConnectionHop>? jumpHops = null,
+        string? privateKeyPath = null,
+        SshKnownHostsStore? knownHosts = null,
+        Func<HostKeyCheckResult, bool>? confirmHostKey = null)
     {
         _host = host;
         _port = port > 0 ? port : 22;
         _username = username;
         _password = password;
+        _privateKeyPath = string.IsNullOrWhiteSpace(privateKeyPath) ? null : privateKeyPath;
         _jumpHops = jumpHops ?? Array.Empty<ConnectionHop>();
+        _knownHosts = knownHosts ?? SshKnownHostsStore.Shared;
+        _confirmHostKey = confirmHostKey;
+    }
+
+    private SshClient CreateSshClient(
+        string dialHost,
+        int dialPort,
+        string username,
+        string password,
+        string? privateKeyPath,
+        string logicalHost,
+        int logicalPort)
+    {
+        var authMethods = new List<AuthenticationMethod>();
+        if (!string.IsNullOrWhiteSpace(privateKeyPath) && File.Exists(privateKeyPath))
+        {
+            var keyFile = string.IsNullOrEmpty(password)
+                ? new PrivateKeyFile(privateKeyPath)
+                : new PrivateKeyFile(privateKeyPath, password);
+            authMethods.Add(new PrivateKeyAuthenticationMethod(username, keyFile));
+        }
+        if (!string.IsNullOrEmpty(password) || authMethods.Count == 0)
+        {
+            authMethods.Add(new PasswordAuthenticationMethod(username, password));
+        }
+
+        var connInfo = new ConnectionInfo(dialHost, dialPort, username, authMethods.ToArray());
+        var client = new SshClient(connInfo)
+        {
+            KeepAliveInterval = TimeSpan.FromSeconds(20)
+        };
+
+        client.HostKeyReceived += (_, e) =>
+        {
+            var check = _knownHosts.CheckHostKey(logicalHost, logicalPort, e.HostKeyName, e.HostKey);
+            switch (check.Status)
+            {
+                case HostKeyTrustStatus.Matched:
+                    e.CanTrust = true;
+                    break;
+
+                case HostKeyTrustStatus.FirstSeen:
+                {
+                    bool accepted = _confirmHostKey?.Invoke(check) ?? false;
+                    if (accepted)
+                        _knownHosts.TrustNew(logicalHost, logicalPort, e.HostKeyName, e.HostKey);
+                    e.CanTrust = accepted;
+                    break;
+                }
+
+                case HostKeyTrustStatus.Changed:
+                {
+                    bool accepted = _confirmHostKey?.Invoke(check) ?? false;
+                    if (accepted)
+                        _knownHosts.ReplaceTrusted(logicalHost, logicalPort, e.HostKeyName, e.HostKey);
+                    e.CanTrust = accepted;
+                    break;
+                }
+
+                default:
+                    e.CanTrust = false;
+                    break;
+            }
+        };
+
+        return client;
     }
 
     public async Task ConnectAsync(CancellationToken ct = default)
     {
         await Task.Run(() =>
         {
-            string connectHost = _host;
-            int connectPort = _port;
+            int prevBoundPort = 0;
 
-            // Establish SSH jump-host chain from outermost bastion to target
-            foreach (var hop in _jumpHops)
+            for (int i = 0; i < _jumpHops.Count; i++)
             {
-                DataReceived?.Invoke($"\x1b[90m[JumpHost] Connecting to {hop.Spec}...\x1b[0m\r\n");
-                var hopClient = new SshClient(connectHost, connectPort, hop.User, hop.Password);
-                hopClient.HostKeyReceived += (_, e) => e.CanTrust = true;
+                var hop = _jumpHops[i];
+                int hopPort = hop.Port > 0 ? hop.Port : 22;
+                string dialHost = i == 0 ? hop.Host : "127.0.0.1";
+                int dialPort = i == 0 ? hopPort : prevBoundPort;
+
+                DataReceived?.Invoke($"\x1b[90m[JumpHost {i + 1}/{_jumpHops.Count}] Connecting to {hop.Spec}...\x1b[0m\r\n");
+                var hopClient = CreateSshClient(dialHost, dialPort, hop.User, hop.Password, hop.PrivateKeyPath, hop.Host, hopPort);
                 hopClient.Connect();
                 _jumpClients.Add(hopClient);
 
-                var fwd = new ForwardedPortLocal("127.0.0.1", 0, hop.Host, (uint)(hop.Port > 0 ? hop.Port : 22));
+                string nextHost = (i + 1 < _jumpHops.Count) ? _jumpHops[i + 1].Host : _host;
+                uint nextPort = (uint)((i + 1 < _jumpHops.Count)
+                    ? (_jumpHops[i + 1].Port > 0 ? _jumpHops[i + 1].Port : 22)
+                    : _port);
+
+                var fwd = new ForwardedPortLocal("127.0.0.1", 0, nextHost, nextPort);
                 hopClient.AddForwardedPort(fwd);
                 fwd.Start();
                 _forwardedPorts.Add(fwd);
-
-                connectHost = "127.0.0.1";
-                connectPort = (int)fwd.BoundPort;
+                prevBoundPort = (int)fwd.BoundPort;
             }
 
+            string targetDialHost = _jumpHops.Count == 0 ? _host : "127.0.0.1";
+            int targetDialPort = _jumpHops.Count == 0 ? _port : prevBoundPort;
+
             DataReceived?.Invoke($"\x1b[90m[SSH] Connecting to {_username}@{_host}:{_port}...\x1b[0m\r\n");
-            var client = new SshClient(connectHost, connectPort, _username, _password);
-            client.KeepAliveInterval = TimeSpan.FromSeconds(20);
-            client.HostKeyReceived += (_, e) => e.CanTrust = true;
+            var client = CreateSshClient(targetDialHost, targetDialPort, _username, _password, _privateKeyPath, _host, _port);
             client.ErrorOccurred += (_, e) => Disconnected?.Invoke(e.Exception.Message);
             client.Connect();
             _targetClient = client;
 
-            var modes = new Dictionary<TerminalModes, uint>
-            {
-                { TerminalModes.ECHO, 53 }
-            };
+            var modes = new Dictionary<TerminalModes, uint>();
             _shellStream = client.CreateShellStream("xterm-256color", 120, 36, 960, 576, 65536, modes);
             _readCts = new CancellationTokenSource();
             _ = Task.Run(() => ReadLoopAsync(_shellStream, _readCts.Token));
@@ -100,10 +177,10 @@ public sealed class SshSessionClient : ITerminalTransport
 
     private async Task ReadLoopAsync(ShellStream stream, CancellationToken ct)
     {
-        byte[] buffer = new byte[8192];
+        var buffer = new byte[4096];
         try
         {
-            while (!ct.IsCancellationRequested && _targetClient?.IsConnected == true)
+            while (!ct.IsCancellationRequested)
             {
                 int n = await stream.ReadAsync(buffer, 0, buffer.Length, ct);
                 if (n <= 0) break;
@@ -115,10 +192,12 @@ public sealed class SshSessionClient : ITerminalTransport
         catch (Exception ex)
         {
             Disconnected?.Invoke(ex.Message);
-            return;
         }
-
-        Disconnected?.Invoke("SSH session closed.");
+        finally
+        {
+            if (!ct.IsCancellationRequested)
+                Disconnected?.Invoke("Session closed");
+        }
     }
 
     public void SendText(string text)
@@ -138,30 +217,27 @@ public sealed class SshSessionClient : ITerminalTransport
 
     public void Resize(int cols, int rows)
     {
-        if (_shellStream is null || !IsConnected) return;
-        try
-        {
-            _shellStream.ChangeWindowSize((uint)Math.Max(20, cols), (uint)Math.Max(5, rows), 0, 0);
-        }
-        catch { /* Ignore resize race condition */ }
+        // Renci.SshNet ShellStream does not expose runtime PTY resize on all versions
     }
 
     public void Dispose()
     {
-        _readCts?.Cancel();
+        try { _readCts?.Cancel(); } catch { }
         try { _shellStream?.Dispose(); } catch { }
         try { _targetClient?.Disconnect(); _targetClient?.Dispose(); } catch { }
         foreach (var fwd in _forwardedPorts)
         {
             try { fwd.Stop(); fwd.Dispose(); } catch { }
         }
-        for (int i = _jumpClients.Count - 1; i >= 0; i--)
+        foreach (var jc in _jumpClients)
         {
-            try { _jumpClients[i].Disconnect(); _jumpClients[i].Dispose(); } catch { }
+            try { jc.Disconnect(); jc.Dispose(); } catch { }
         }
+        _forwardedPorts.Clear();
+        _jumpClients.Clear();
+        _readCts?.Dispose();
     }
 }
-
 public sealed class TelnetSessionClient : ITerminalTransport
 {
     private readonly string _host;

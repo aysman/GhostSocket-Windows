@@ -1,10 +1,12 @@
 using System;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using GhostSocket.App.Services;
 using GhostSocket.Core;
 using Brush = System.Windows.Media.Brush;
@@ -18,7 +20,7 @@ namespace GhostSocket.App.Controls;
 
 public sealed class TerminalSessionView : Grid, IDisposable
 {
-    private static readonly Regex AnsiEscapeRegex = new(@"\x1B\[[0-9;?]*[ -/]*[@-~]|\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)", RegexOptions.Compiled);
+    private static readonly Regex AnsiEscapeRegex = new(@"\x1B\[[0-9;?]*[ -/]*[@-~]|\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)|\x1B[@-Z\\-_]", RegexOptions.Compiled);
 
     private static readonly Brush BgBrush = new SolidColorBrush(Color.FromRgb(16, 19, 26));
     private static readonly Brush DefaultFg = new SolidColorBrush(Color.FromRgb(226, 232, 240));
@@ -31,6 +33,11 @@ public sealed class TerminalSessionView : Grid, IDisposable
     private readonly ITerminalTransport _transport;
     private readonly RichTextBox _terminalBox;
     private readonly Paragraph _paragraph;
+    private readonly StringBuilder _currentLine = new();
+    private readonly object _pendingLock = new();
+    private readonly StringBuilder _pendingInput = new();
+    private readonly DispatcherTimer _flushTimer;
+    private int _currentLineInlineStartIndex;
     private bool _started;
 
     public TerminalSessionView(ITerminalTransport transport)
@@ -65,6 +72,13 @@ public sealed class TerminalSessionView : Grid, IDisposable
 
         Children.Add(_terminalBox);
 
+        _flushTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(33)
+        };
+        _flushTimer.Tick += (_, _) => FlushPendingOutput();
+        _flushTimer.Start();
+
         PreviewMouseDown += (_, _) => FocusTerminal();
         _terminalBox.PreviewMouseDown += (_, _) => _terminalBox.Focus();
         _terminalBox.PreviewKeyDown += OnTerminalPreviewKeyDown;
@@ -87,7 +101,7 @@ public sealed class TerminalSessionView : Grid, IDisposable
             }
             catch (Exception ex)
             {
-                AppendHighlightedText($"\r\n[Connection error] {ex.Message}\r\n");
+                EnqueueOutput($"\r\n[Connection error] {ex.Message}\r\n");
             }
         };
     }
@@ -96,102 +110,165 @@ public sealed class TerminalSessionView : Grid, IDisposable
     {
         Focus();
         _terminalBox.Focus();
+        _terminalBox.CaretPosition = _terminalBox.Document.ContentEnd;
         Keyboard.Focus(_terminalBox);
     }
 
     private void OnTransportDataReceived(string rawChunk)
     {
-        Dispatcher.BeginInvoke(() =>
-        {
-            string clean = AnsiEscapeRegex.Replace(rawChunk, "");
-            if (clean.Contains('\b'))
-            {
-                foreach (char c in clean)
-                {
-                    if (c == '\b')
-                    {
-                        if (_paragraph.Inlines.LastInline is Run lastRun && lastRun.Text.Length > 0)
-                            lastRun.Text = lastRun.Text[..^1];
-                    }
-                    else if (c != '\r')
-                    {
-                        AppendHighlightedText(c.ToString());
-                    }
-                }
-            }
-            else
-            {
-                AppendHighlightedText(clean.Replace("\r\n", "\n").Replace("\r", ""));
-            }
-
-            TrimBufferIfNeeded();
-            _terminalBox.ScrollToEnd();
-        });
+        EnqueueOutput(rawChunk);
     }
 
     private void OnTransportDisconnected(string reason)
     {
-        Dispatcher.BeginInvoke(() =>
-        {
-            AppendHighlightedText($"\n[Disconnected: {reason}]\n");
-            _terminalBox.ScrollToEnd();
-        });
+        EnqueueOutput($"\n[Disconnected: {reason}]\n");
     }
 
-    private void AppendHighlightedText(string text)
+    private void EnqueueOutput(string rawChunk)
+    {
+        if (string.IsNullOrEmpty(rawChunk)) return;
+        lock (_pendingLock)
+        {
+            _pendingInput.Append(rawChunk);
+        }
+    }
+
+    private void FlushPendingOutput()
+    {
+        string chunk;
+        lock (_pendingLock)
+        {
+            if (_pendingInput.Length == 0) return;
+            chunk = _pendingInput.ToString();
+            _pendingInput.Clear();
+        }
+
+        string clean = AnsiEscapeRegex.Replace(chunk, "");
+        ProcessText(clean);
+        TrimBufferIfNeeded();
+        _terminalBox.CaretPosition = _terminalBox.Document.ContentEnd;
+        _terminalBox.ScrollToEnd();
+    }
+
+    private void ProcessText(string text)
     {
         if (string.IsNullOrEmpty(text)) return;
 
-        string[] lines = text.Split('\n');
-        for (int i = 0; i < lines.Length; i++)
+        bool lineDirty = false;
+        for (int i = 0; i < text.Length; i++)
         {
-            if (i > 0) _paragraph.Inlines.Add(new LineBreak());
-            string line = lines[i];
-            if (string.IsNullOrEmpty(line)) continue;
-
-            var spans = NetworkSyntaxHighlighter.AnalyzeLine(line);
-            if (spans.Count == 0)
+            char c = text[i];
+            if (c == '\r')
             {
-                _paragraph.Inlines.Add(new Run(line) { Foreground = DefaultFg });
-                continue;
-            }
-
-            int cursor = 0;
-            foreach (var span in spans)
-            {
-                if (span.Start < cursor) continue;
-                if (span.Start > cursor)
-                    _paragraph.Inlines.Add(new Run(line[cursor..span.Start]) { Foreground = DefaultFg });
-
-                string token = line.Substring(span.Start, Math.Min(span.Length, line.Length - span.Start));
-                var run = new Run(token)
+                if (i + 1 < text.Length && text[i + 1] == '\n')
                 {
-                    Foreground = span.Kind switch
-                    {
-                        HighlightTokenKind.IpAddress => IpBrush,
-                        HighlightTokenKind.InterfaceName => IfaceBrush,
-                        HighlightTokenKind.StateUp => UpBrush,
-                        HighlightTokenKind.StateDown => DownBrush,
-                        HighlightTokenKind.StateWarning => WarnBrush,
-                        _ => DefaultFg
-                    },
-                    FontWeight = span.Kind is HighlightTokenKind.StateDown or HighlightTokenKind.StateUp
-                        ? FontWeights.SemiBold
-                        : FontWeights.Normal
-                };
-                _paragraph.Inlines.Add(run);
-                cursor = span.Start + token.Length;
+                    CommitCurrentLine(addLineBreak: true);
+                    lineDirty = false;
+                    i++;
+                }
+                else
+                {
+                    _currentLine.Clear();
+                    lineDirty = true;
+                }
             }
-
-            if (cursor < line.Length)
-                _paragraph.Inlines.Add(new Run(line[cursor..]) { Foreground = DefaultFg });
+            else if (c == '\n')
+            {
+                CommitCurrentLine(addLineBreak: true);
+                lineDirty = false;
+            }
+            else if (c == '\b' || c == '\x7F')
+            {
+                if (_currentLine.Length > 0)
+                {
+                    _currentLine.Length--;
+                    lineDirty = true;
+                }
+            }
+            else if (c == '\a')
+            {
+                // BEL - ignore
+            }
+            else
+            {
+                _currentLine.Append(c);
+                lineDirty = true;
+            }
         }
+
+        if (lineDirty)
+            RenderCurrentLine();
+    }
+
+    private void CommitCurrentLine(bool addLineBreak)
+    {
+        RenderCurrentLine();
+        if (addLineBreak)
+            _paragraph.Inlines.Add(new LineBreak());
+        _currentLine.Clear();
+        _currentLineInlineStartIndex = _paragraph.Inlines.Count;
+    }
+
+    private void RenderCurrentLine()
+    {
+        var inlines = _paragraph.Inlines;
+        while (inlines.Count > _currentLineInlineStartIndex && inlines.LastInline is not null)
+        {
+            inlines.Remove(inlines.LastInline);
+        }
+
+        string line = _currentLine.ToString();
+        if (string.IsNullOrEmpty(line)) return;
+
+        var spans = NetworkSyntaxHighlighter.AnalyzeLine(line);
+        if (spans.Count == 0)
+        {
+            inlines.Add(new Run(line) { Foreground = DefaultFg });
+            return;
+        }
+
+        int cursor = 0;
+        foreach (var span in spans)
+        {
+            if (span.Start < cursor) continue;
+            if (span.Start > cursor)
+                inlines.Add(new Run(line[cursor..span.Start]) { Foreground = DefaultFg });
+
+            string token = line.Substring(span.Start, Math.Min(span.Length, line.Length - span.Start));
+            var run = new Run(token)
+            {
+                Foreground = span.Kind switch
+                {
+                    HighlightTokenKind.IpAddress => IpBrush,
+                    HighlightTokenKind.InterfaceName => IfaceBrush,
+                    HighlightTokenKind.StateUp => UpBrush,
+                    HighlightTokenKind.StateDown => DownBrush,
+                    HighlightTokenKind.StateWarning => WarnBrush,
+                    _ => DefaultFg
+                },
+                FontWeight = span.Kind is HighlightTokenKind.StateDown or HighlightTokenKind.StateUp
+                    ? FontWeights.SemiBold
+                    : FontWeights.Normal
+            };
+            inlines.Add(run);
+            cursor = span.Start + token.Length;
+        }
+
+        if (cursor < line.Length)
+            inlines.Add(new Run(line[cursor..]) { Foreground = DefaultFg });
     }
 
     private void TrimBufferIfNeeded()
     {
-        while (_paragraph.Inlines.Count > 4500)
+        if (_paragraph.Inlines.Count <= 3500) return;
+
+        int toRemove = Math.Min(_paragraph.Inlines.Count - 2500, _currentLineInlineStartIndex);
+        for (int i = 0; i < toRemove; i++)
+        {
+            if (_paragraph.Inlines.FirstInline is null) break;
             _paragraph.Inlines.Remove(_paragraph.Inlines.FirstInline);
+        }
+        _currentLineInlineStartIndex = Math.Max(0, _currentLineInlineStartIndex - toRemove);
     }
 
     private void OnTerminalPreviewTextInput(object sender, TextCompositionEventArgs e)
@@ -231,9 +308,24 @@ public sealed class TerminalSessionView : Grid, IDisposable
             return;
         }
 
+        if (e.Key == Key.L && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            _transport.SendRaw([0x0C]);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.U && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            _transport.SendRaw([0x15]);
+            e.Handled = true;
+            return;
+        }
+
         string? seq = e.Key switch
         {
             Key.Enter => "\r",
+            Key.Space => " ",
             Key.Back => "\x7F",
             Key.Tab => "\t",
             Key.Escape => "\x1B",
@@ -265,5 +357,9 @@ public sealed class TerminalSessionView : Grid, IDisposable
         _transport.Resize(cols, rows);
     }
 
-    public void Dispose() => _transport.Dispose();
+    public void Dispose()
+    {
+        _flushTimer.Stop();
+        _transport.Dispose();
+    }
 }

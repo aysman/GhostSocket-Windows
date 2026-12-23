@@ -61,12 +61,35 @@ public partial class NodeEditorWindow : FluentWindow
             InheritIconCheck.IsChecked = iconIsInherited;
             IconCombo.IsEnabled = !iconIsInherited;
         }
+        if (SharedFolderBox is not null)
+        {
+            string existingFolder = node.Attributes.GetValueOrDefault("RedirectDiskDrivesCustom")
+                ?? node.Attributes.GetValueOrDefault("SharedFolder")
+                ?? "";
+            SharedFolderBox.Text = (node.Parent is not null && (string.Equals(node.Attributes.GetValueOrDefault("InheritRedirectDiskDrivesCustom"), "true", StringComparison.OrdinalIgnoreCase) || string.Equals(node.Attributes.GetValueOrDefault("InheritSharedFolder"), "true", StringComparison.OrdinalIgnoreCase))) ? node.Parent.RedirectDiskDrivesCustom : existingFolder;
+            bool hasParentForShare = node.Parent is not null;
+            InheritSharedFolderCheck.Visibility = hasParentForShare ? Visibility.Visible : Visibility.Collapsed;
+            bool inheritShare = hasParentForShare &&
+                (string.Equals(node.Attributes.GetValueOrDefault("InheritRedirectDiskDrivesCustom"), "true", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(node.Attributes.GetValueOrDefault("InheritSharedFolder"), "true", StringComparison.OrdinalIgnoreCase));
+            InheritSharedFolderCheck.IsChecked = inheritShare;
+            SharedFolderBox.IsEnabled = !inheritShare;
+            BrowseNodeSharedFolderBtn.IsEnabled = !inheritShare;
+            ClearNodeSharedFolderBtn.IsEnabled = !inheritShare;
+        }
+        if (false) {
+        }
         HeaderTitle.Text = node.IsContainer ? L10n.T("Ed_FolderTitle") : L10n.T("Ed_HostTitle");
         HeaderSubtitle.Text = node.Name;
         WindowTitleBar.Title = $"{HeaderTitle.Text} — {node.Name}";
 
         NameBox.Text = node.Name;
-        PanelBox.Text = node.Attributes.GetValueOrDefault("Panel") ?? "General";
+        bool hasParentForPanel = node.Parent is not null;
+        bool inheritPanel = hasParentForPanel && string.Equals(node.Attributes.GetValueOrDefault("InheritPanel"), "true", StringComparison.OrdinalIgnoreCase);
+        InheritPanelCheck.IsEnabled = hasParentForPanel;
+        InheritPanelCheck.IsChecked = inheritPanel;
+        PanelBox.Text = inheritPanel ? (node.Parent!.Panel ?? "General") : (node.Attributes.GetValueOrDefault("Panel") ?? "General");
+        PanelBox.IsEnabled = !inheritPanel;
         DescrBox.Text = node.Attributes.GetValueOrDefault("Descr") ?? "";
         ExtAppBox.Text = node.Attributes.GetValueOrDefault("ExtApp") ?? "";
 
@@ -362,6 +385,7 @@ public partial class NodeEditorWindow : FluentWindow
         ExtAppRow.Visibility = isFolder ? Visibility.Collapsed : Visibility.Visible;
 
         SshConnectionSection.Visibility = (!isFolder && isCli) ? Visibility.Visible : Visibility.Collapsed;
+        SharedFolderRdpRow.Visibility = isRdp ? Visibility.Visible : Visibility.Collapsed;
 
         // OOB Console applies to both CLI hosts AND CLI folders (when SSH1/SSH2/Telnet is selected)
         OobSection.Visibility = isCli ? Visibility.Visible : Visibility.Collapsed;
@@ -371,6 +395,15 @@ public partial class NodeEditorWindow : FluentWindow
         NavAdvanced.Visibility = isRdp ? Visibility.Visible : Visibility.Collapsed;
         if (NavAdvanced.Visibility != Visibility.Visible && CategoryList.SelectedItem == NavAdvanced)
             NavGeneral.IsSelected = true;
+    }
+
+    private void InheritPanelCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (PanelBox is null || InheritPanelCheck is null) return;
+        bool inh = _node.Parent is not null && InheritPanelCheck.IsChecked == true;
+        PanelBox.IsEnabled = !inh;
+        if (inh)
+            PanelBox.Text = _node.Parent!.Panel ?? "General";
     }
 
     private void InheritCredCheck_Changed(object sender, RoutedEventArgs e) => UpdateCredentialSourceState();
@@ -517,7 +550,9 @@ public partial class NodeEditorWindow : FluentWindow
         }
 
         _node.SetAttribute("Name", newName);
-        _node.SetAttribute("Panel", PanelBox.Text.Trim());
+        bool saveInheritPanel = _node.Parent is not null && InheritPanelCheck.IsChecked == true;
+        _node.SetAttribute("InheritPanel", saveInheritPanel ? "true" : "false");
+        _node.SetAttribute("Panel", saveInheritPanel ? "" : PanelBox.Text.Trim());
         _node.SetAttribute("Descr", DescrBox.Text.Trim());
         _node.SetAttribute("ExtApp", ExtAppBox.Text.Trim());
 
@@ -644,7 +679,38 @@ public partial class NodeEditorWindow : FluentWindow
         DialogResult = false;
         Close();
     }
-}
 
+    private void BrowseNodeSharedFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "Choose Shared Folder for RDP (\\\\tsclient)"
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            SharedFolderBox.Text = dlg.FolderName;
+            if (InheritSharedFolderCheck.IsChecked == true)
+                InheritSharedFolderCheck.IsChecked = false;
+        }
+    }
+
+    private void ClearNodeSharedFolder_Click(object sender, RoutedEventArgs e)
+    {
+        SharedFolderBox.Text = "";
+    }
+
+    private void InheritSharedFolderCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (SharedFolderBox is null) return;
+        bool inherit = InheritSharedFolderCheck.IsChecked == true;
+        SharedFolderBox.IsEnabled = !inherit;
+        BrowseNodeSharedFolderBtn.IsEnabled = !inherit;
+        ClearNodeSharedFolderBtn.IsEnabled = !inherit;
+        if (inherit && _node.Parent is not null)
+        {
+            SharedFolderBox.Text = _node.Parent.RedirectDiskDrivesCustom;
+        }
+    }
+}
 
 

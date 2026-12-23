@@ -21,7 +21,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Grid.Row="0" Title="GhostSocket" />
+        <ui:TitleBar Grid.Row="0" x:Name="AppTitleBar" Title="GhostSocket" />
 
         <!-- Application Menu Bar -->
         <Menu Grid.Row="1" Background="#1A1D24" Foreground="#E2E8F0" Padding="6,2" BorderBrush="#262B36" BorderThickness="0,0,0,1">
@@ -68,7 +68,7 @@
             </MenuItem>
 
             <MenuItem x:Name="MenuTools" Header="_Tools">
-                <MenuItem x:Name="MenuToolsVault" Header="🔑 Credential Vault..." Click="OpenVault_Click" /> <ui:Button x:Name="AppSettingsBtn" Content="⚙️ Ustawienia" Margin="6,0,0,0" Click="AppSettings_Click" />
+                <MenuItem x:Name="MenuToolsVault" Header="🔑 Credential Vault..." Click="OpenVault_Click" />
                 <MenuItem x:Name="MenuToolsMasterPass" Header="Change XML Master Password..." Click="ChangeXmlPassword_Click" />
                 <Separator />
                 <MenuItem x:Name="MenuToolsBackups" Header="Open Backups Folder" Click="OpenBackupsFolder_Click" />
@@ -88,6 +88,8 @@
                         <TextBlock x:Name="ActiveFilePathSub" Text="Unsaved file" FontSize="10.5" Foreground="#94A3B8" HorizontalAlignment="Right" MaxWidth="190" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
 
+                    <ui:Button x:Name="SplitViewBtn" Content="◫ Split View" Appearance="Secondary" Margin="0,0,8,0" Click="SplitView_Click" />
+                    <ui:Button x:Name="AppSettingsBtn" Content="⚙️ Ustawienia" Appearance="Secondary" Margin="0,0,8,0" Click="AppSettings_Click" />
                     <ui:Button x:Name="ToolbarVaultBtn" Content="🔑 Credential Vault" Appearance="Secondary" Margin="0,0,8,0" Click="OpenVault_Click" />
                     <ui:Button x:Name="ToolbarSaveBtn" Content="Save" Appearance="Primary" Click="SaveFile_Click" />
                 </StackPanel>
@@ -175,11 +177,41 @@
                     </StackPanel>
                 </StackPanel>
 
-                <TabControl x:Name="SessionsTabControl"
-                            Visibility="Collapsed"
-                            Background="#12141A"
-                            BorderThickness="0"
-                            SelectionChanged="SessionsTabControl_SelectionChanged" />
+                <Grid x:Name="SessionsSplitGrid" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="Pane1Col" Width="*" MinWidth="180" />
+                        <ColumnDefinition x:Name="SplitterCol" Width="0" />
+                        <ColumnDefinition x:Name="Pane2Col" Width="0" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition x:Name="Pane1Row" Height="*" MinHeight="120" />
+                        <RowDefinition x:Name="SplitterRow" Height="0" />
+                        <RowDefinition x:Name="Pane2Row" Height="0" />
+                    </Grid.RowDefinitions>
+
+                    <TabControl x:Name="SessionsTabControl"
+                                Grid.Row="0" Grid.Column="0"
+                                Background="#12141A"
+                                BorderThickness="0"
+                                GotFocus="Pane1_GotFocus"
+                                SelectionChanged="SessionsTabControl_SelectionChanged" />
+
+                    <GridSplitter x:Name="SessionsSplitSplitter"
+                                  Grid.Row="0" Grid.Column="1"
+                                  Width="4"
+                                  HorizontalAlignment="Stretch"
+                                  VerticalAlignment="Stretch"
+                                  Background="#2A303D"
+                                  Visibility="Collapsed" />
+
+                    <TabControl x:Name="SessionsTabControl2"
+                                Grid.Row="0" Grid.Column="2"
+                                Visibility="Collapsed"
+                                Background="#12141A"
+                                BorderThickness="0"
+                                GotFocus="Pane2_GotFocus"
+                                SelectionChanged="SessionsTabControl2_SelectionChanged" />
+                </Grid>
             </Grid>
         </Grid>
 
@@ -192,6 +224,9 @@
         </Border>
     </Grid>
 </ui:FluentWindow>
+
+
+
 
 
 

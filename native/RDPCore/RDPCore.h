@@ -103,7 +103,7 @@ enum {
 // device redirection entirely — nothing on this Mac is reachable from the remote.
 // useLegacyGraphics != 0 skips the graphics pipeline and takes the classic bitmap
 // update path — needed by servers that negotiate EGFX and then never paint with it.
-RDPCore *rdpcore_create(const char *host, int port, const char *user,
+RDPCORE_API RDPCore *rdpcore_create(const char *host, int port, const char *user,
                         const char *domain, const char *pass,
                         int width, int height, int scalePercent,
                         const char *sharePath, int useLegacyGraphics,
@@ -189,6 +189,18 @@ RDPCORE_API void rdpcore_key_special(RDPCore *core, int key, bool down);
 // combine it with the modifier scancodes into a real accelerator.
 RDPCORE_API void rdpcore_key_scancode(RDPCore *core, uint8_t code, bool extended, bool down);
 
+
+#ifndef RDPCORE_ABI_VERSION
+#define RDPCORE_ABI_VERSION 1u
+#endif
+
+typedef struct RDPCoreAbiInfo {
+    uint32_t structSize;
+    uint32_t abiVersion;
+    uint32_t statsStructSize;
+} RDPCoreAbiInfo;
+
+RDPCORE_API int32_t rdpcore_get_abi_info(RDPCoreAbiInfo *out);
 #ifdef __cplusplus
 }
 #endif

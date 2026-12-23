@@ -15,6 +15,8 @@ public sealed class MRNGNode
     public const string CredentialIdAttribute = "NXTCredentialId";
     public const string InheritCredentialIdAttribute = "InheritNXTCredentialId";
     public const string JumpConnectionAttribute = "NXTJumpConnectionId";
+    public const string SshKeyPathAttribute = "NXTSSHKeyPath";
+    public const string InheritSshKeyPathAttribute = "NXTInheritSSHKeyPath";
     public const string OobEnabledAttribute = "NXTOOBEnabled";
     public const string InheritOobAttribute = "NXTInheritOOB";
     public const string OobCredentialIdAttribute = "NXTOOBCredentialId";
@@ -326,6 +328,21 @@ public sealed class MRNGNode
             : (Attributes.TryGetValue(OobPasswordAttribute, out var p) ? p : "");
 
     public string JumpConnectionId => Attributes.TryGetValue(JumpConnectionAttribute, out var j) ? j : "";
+
+    public string SshKeyPath
+    {
+        get
+        {
+            var raw = (Resolved(SshKeyPathAttribute, InheritSshKeyPathAttribute) ?? "").Trim();
+            if (string.IsNullOrEmpty(raw)) return "";
+            if (raw.StartsWith("~/", StringComparison.Ordinal) || raw.StartsWith("~\\", StringComparison.Ordinal) || raw == "~")
+            {
+                string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                return raw == "~" ? home : Path.Combine(home, raw[2..]);
+            }
+            return raw;
+        }
+    }
 
     public List<MRNGNode> JumpChain(Func<string, MRNGNode?> resolve)
     {
