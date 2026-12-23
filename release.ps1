@@ -1,64 +1,90 @@
 param(
-    [Parameter(Mandatory = $false)]
-    [string]$Version = "",
+    [Parameter(Position = 0)]
+    [string]$NewVerArg = "",
 
-    [Parameter(Mandatory = $false)]
-    [string]$Notes = "Sync source changes, build portable EXE and ZIP release"
+    [switch]$Force
 )
 
 $ErrorActionPreference = "Stop"
 
-$RepoRoot = $PSScriptRoot
-if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
-    $RepoRoot = "D:\Projekty\GhostSocket-Windows"
+$ProjectDir   = $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($ProjectDir)) {
+    $ProjectDir = "D:\Projekty\GhostSocket-Windows"
 }
-Set-Location $RepoRoot
+$ProjPath     = Join-Path $ProjectDir "GhostSocket.App\GhostSocket.App.csproj"
+$PublishDir   = Join-Path $ProjectDir "publish\win-x64"
+$DistDir      = Join-Path $ProjectDir "dist"
+$RepoReleases = "aysman/GhostSocket-Windows"
 
-$ProjPath = Join-Path $RepoRoot "GhostSocket.App\GhostSocket.App.csproj"
-$PublishDir = Join-Path $RepoRoot "publish\win-x64"
+Set-Location $ProjectDir
 
-if (-not (Test-Path $ProjPath)) {
-    throw "Nie znaleziono pliku projektu: $ProjPath"
+# 0a. Ostrzeżenie / blokada przy niezatwierdzonych zmianach w repozytorium
+$dirty = git status --porcelain 2>$null
+if (-not [string]::IsNullOrWhiteSpace($dirty)) {
+    Write-Host "UWAGA: W repozytorium $ProjectDir są niezatwierdzone zmiany:" -ForegroundColor Yellow
+    git status -s
+    if (-not $Force) {
+        Write-Host "BŁĄD: Przerwano wydanie z powodu niezatwierdzonych zmian. Użyj -Force, aby wymusić start." -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "==> Kontynuuję mimo niezatwierdzonych zmian (-Force)." -ForegroundColor Yellow
 }
 
-# 1. Sprawdzenie GitHub CLI (gh)
-if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
-    throw "Brak GitHub CLI (gh). Zainstaluj: winget install --id GitHub.cli"
-}
-gh auth status | Out-Null
-
-# 2. Ustalenie wersji (jeśli nie podano, podbija ostatni tag vX.Y.Z o +1 w patch)
-if ([string]::IsNullOrWhiteSpace($Version)) {
-    $latestTag = git tag --sort=-creatordate | Select-Object -First 1
-    if ($latestTag -match '^v?(\d+)\.(\d+)\.(\d+)$') {
-        $major = [int]$Matches[1]
-        $minor = [int]$Matches[2]
-        $patch = [int]$Matches[3] + 1
-        $Version = "$major.$minor.$patch"
-    } else {
-        $Version = "2.2.3"
+# 0b. Pobranie najwyższej opublikowanej wersji z GitHub Releases oraz bieżącej z .csproj
+$GhTags = @()
+if (Get-Command gh -ErrorAction SilentlyContinue) {
+    $rawTags = gh release list --repo $RepoReleases --limit 50 --json tagName -q '.[].tagName' 2>$null
+    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($rawTags)) {
+        $GhTags = ($rawTags -split "`r?`n") | ForEach-Object { $_.Trim() -replace '^v', '' } | Where-Object { $_ -match '^\d+\.\d+(\.\d+)?$' }
     }
 }
-$Tag = if ($Version.StartsWith("v")) { $Version } else { "v$Version" }
-$CleanVer = $Tag.TrimStart("v")
 
-Write-Host "=== GhostSocket-Windows Release: $Tag ===" -ForegroundColor Cyan
-
-# 3. Upewnij się, że publish/ jest w .gitignore
-if (-not (Test-Path ".gitignore") -or -not ((Get-Content ".gitignore" -Raw) -match '(?m)^publish/?$')) {
-    Add-Content -Path ".gitignore" -Value "`npublish/"
+[xml]$csprojXml = Get-Content $ProjPath -Raw
+$CurrentVer = ($csprojXml.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1)
+if ([string]::IsNullOrWhiteSpace($CurrentVer)) {
+    $CurrentVer = ($GhTags | Sort-Object { [version]$_ } | Select-Object -Last 1)
+}
+if ([string]::IsNullOrWhiteSpace($CurrentVer)) {
+    $CurrentVer = "1.0.0"
 }
 
-# 4. Synchronizacja kodu z GitHubem (bez binarek z publish/)
-git add -A
-$status = git status --porcelain
-if (-not [string]::IsNullOrWhiteSpace($status)) {
-    git commit -m "Release $Tag - $Notes"
-}
-git push origin main
+$AllVers = @($CurrentVer) + $GhTags | Where-Object { $_ -match '^\d+\.\d+(\.\d+)?$' }
+$HighestVer = $AllVers | Sort-Object {
+    $parts = $_.Split('.')
+    if ($parts.Count -eq 2) { [version]"$_.0" } else { [version]$_ }
+} | Select-Object -Last 1
 
-# 5. Budowanie Release win-x64 (self-contained single-file)
-Write-Host "`n=== Budowanie GhostSocket.App.exe ($Tag) ===" -ForegroundColor Cyan
+$SuggestedVer = $CurrentVer
+
+Write-Host "==> Aktualna wersja w .csproj: $CurrentVer" -ForegroundColor Cyan
+Write-Host "==> Najwyższa opublikowana wersja na GitHubie: $HighestVer" -ForegroundColor Cyan
+
+# 1. Wybór wersji (argument CLI albo interaktywna propozycja — bez sztucznego podbijania)
+if (-not [string]::IsNullOrWhiteSpace($NewVerArg)) {
+    $NewVer = $NewVerArg.Trim() -replace '^v', ''
+} else {
+    $InputVer = Read-Host "Podaj numer wersji (Enter = $SuggestedVer)"
+    $NewVer = if ([string]::IsNullOrWhiteSpace($InputVer)) { $SuggestedVer } else { $InputVer.Trim() -replace '^v', '' }
+}
+
+if ($NewVer -notmatch '^\d+\.\d+(\.\d+)?$') {
+    Write-Host "BŁĄD: Nieprawidłowy format numeru wersji '$NewVer' (oczekiwano np. 2.2.2)." -ForegroundColor Red
+    exit 1
+}
+
+Write-Host "==> Wersja: $NewVer [poprzednio w .csproj: $CurrentVer]" -ForegroundColor Cyan
+
+# 2. Aktualizacja <Version> w GhostSocket.App.csproj
+$rawCsproj = Get-Content $ProjPath -Raw
+if ($rawCsproj -match '<Version>[^<]*</Version>') {
+    $rawCsproj = [regex]::Replace($rawCsproj, '<Version>[^<]*</Version>', "<Version>$NewVer</Version>", 1)
+} else {
+    $rawCsproj = [regex]::Replace($rawCsproj, '(<PropertyGroup[^>]*>)', "`$1`r`n    <Version>$NewVer</Version>", 1)
+}
+Set-Content -Path $ProjPath -Value $rawCsproj -NoNewline
+
+# 3. Kompilacja Release (win-x64, self-contained single-file)
+Write-Host "==> Kompilacja GhostSocket (Release, win-x64)..." -ForegroundColor Cyan
 if (Test-Path $PublishDir) {
     Remove-Item -Recurse -Force $PublishDir
 }
@@ -69,49 +95,96 @@ dotnet publish $ProjPath `
     --self-contained true `
     -p:PublishSingleFile=true `
     -p:IncludeNativeLibrariesForSelfExtract=true `
-    -p:Version=$CleanVer `
+    -p:Version=$NewVer `
     -o $PublishDir
 
 if ($LASTEXITCODE -ne 0) {
-    throw "dotnet publish zakończył się błędem."
+    Write-Host "BŁĄD: dotnet publish zakończył się niepowodzeniem." -ForegroundColor Red
+    exit 1
 }
 
 $ExePath = Join-Path $PublishDir "GhostSocket.App.exe"
 if (-not (Test-Path $ExePath)) {
-    throw "Nie znaleziono zbudowanego pliku: $ExePath"
+    Write-Host "BŁĄD: Nie znaleziono zbudowanej aplikacji w $ExePath" -ForegroundColor Red
+    exit 1
 }
 
-# 6. Pakowanie do ZIP (portable)
-$ZipName = "GhostSocket-Windows-$Tag-win-x64-portable.zip"
-$ZipPath = Join-Path $RepoRoot "publish\$ZipName"
-if (Test-Path $ZipPath) {
-    Remove-Item -Force $ZipPath
+# 4. Zatwierdzenie wersji w głównej gałęzi main oraz tagu v$NewVer
+$CurrentBranch = (git rev-parse --abbrev-ref HEAD).Trim()
+$csprojDirty = git status --porcelain $ProjPath 2>$null
+if (-not [string]::IsNullOrWhiteSpace($csprojDirty)) {
+    Write-Host "==> Zapisywanie wersji $NewVer w repozytorium źródłowym..." -ForegroundColor Cyan
+    git add $ProjPath
+    git commit -m "Release $NewVer"
 }
-Write-Host "`n=== Pakowanie $ZipName ===" -ForegroundColor Cyan
+
+Write-Host "==> Synchronizacja i wysyłanie kodu źródłowego do głównej gałęzi main..." -ForegroundColor Cyan
+git fetch origin main
+if ($CurrentBranch -ne "main") {
+    git checkout main
+    git pull --ff-only origin main
+    git merge --no-edit $CurrentBranch
+}
+git tag -f "v$NewVer"
+git push origin main
+git push -f origin "v$NewVer"
+
+# 5. Pakowanie ZIP (portable), EXE oraz czystego archiwum kodu źródłowego do dist/
+New-Item -ItemType Directory -Path $DistDir -Force | Out-Null
+$ZipName = "GhostSocket-Windows-v$NewVer-win-x64-portable.zip"
+$ZipPath = Join-Path $DistDir $ZipName
+$ExeDistName = "GhostSocket-Windows-v$NewVer-win-x64.exe"
+$ExeDistPath = Join-Path $DistDir $ExeDistName
+$SrcName = "GhostSocket-$NewVer-source.zip"
+$SrcPath = Join-Path $DistDir $SrcName
+
+Remove-Item -Force -ErrorAction SilentlyContinue $ZipPath, $ExeDistPath, $SrcPath
+
+Write-Host "==> Pakowanie $ZipName..." -ForegroundColor Cyan
 Compress-Archive -Path "$PublishDir\*" -DestinationPath $ZipPath -Force
 
-# 7. Tag i publikacja na GitHub Releases (EXE + ZIP)
-Write-Host "`n=== Publikacja tagu $Tag i Release na GitHubie ===" -ForegroundColor Cyan
-$tagExists = git tag -l $Tag
-if ([string]::IsNullOrWhiteSpace($tagExists)) {
-    git tag $Tag
-    git push origin $Tag
-} else {
-    git push origin $Tag --force
-}
+Write-Host "==> Kopiowanie $ExeDistName..." -ForegroundColor Cyan
+Copy-Item -Path $ExePath -Destination $ExeDistPath -Force
 
-$releaseExists = $false
-try {
-    gh release view $Tag | Out-Null
-    $releaseExists = $true
-} catch {
-    $releaseExists = $false
-}
+Write-Host "==> Pakowanie aktualnego kodu źródłowego $SrcName..." -ForegroundColor Cyan
+git archive --format=zip --prefix="GhostSocket-$NewVer/" -o $SrcPath HEAD
 
-if ($releaseExists) {
-    gh release upload $Tag $ExePath $ZipPath --clobber
-} else {
-    gh release create $Tag $ExePath $ZipPath --title "GhostSocket $Tag" --notes $Notes
-}
+Write-Host ""
+Write-Host "==================================================================" -ForegroundColor Green
+Write-Host "GOTOWE! Paczki:" -ForegroundColor Green
+Write-Host "  - Portable ZIP: $ZipPath"
+Write-Host "  - Single EXE:   $ExeDistPath"
+Write-Host "  - Kod źródł.:   $SrcPath"
+Write-Host "==================================================================" -ForegroundColor Green
+Write-Host ""
 
-Write-Host "`nOK: Wydanie $Tag opublikowane na GitHubie wraz z EXE i ZIP!" -ForegroundColor Green
+# 6. Interaktywna publikacja na GitHub Releases (jak w release.sh na macOS)
+if (Get-Command gh -ErrorAction SilentlyContinue) {
+    $Resp = Read-Host "Czy opublikować release v$NewVer (ZIP + EXE + źródła) w $RepoReleases? [t/N]"
+    if ($Resp -match '^[tTyY]$') {
+        $releaseExists = $false
+        gh release view "v$NewVer" --repo $RepoReleases 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) { $releaseExists = $true }
+
+        if ($releaseExists) {
+            Write-Host "==> Nadpisywanie istniejących plików w release v$NewVer..." -ForegroundColor Cyan
+            gh release upload "v$NewVer" $ZipPath $ExeDistPath $SrcPath `
+                --repo $RepoReleases `
+                --clobber
+        } else {
+            $NotesFile = Join-Path $ProjectDir "RELEASE_NOTES.md"
+            if ((Test-Path $NotesFile) -and ((Get-Item $NotesFile).Length -gt 0)) {
+                gh release create "v$NewVer" $ZipPath $ExeDistPath $SrcPath `
+                    --repo $RepoReleases `
+                    --title "GhostSocket $NewVer" `
+                    --notes-file $NotesFile
+            } else {
+                gh release create "v$NewVer" $ZipPath $ExeDistPath $SrcPath `
+                    --repo $RepoReleases `
+                    --title "GhostSocket $NewVer" `
+                    --notes "Release $NewVer"
+            }
+        }
+        Write-Host "==> Wydanie v$NewVer zostało opublikowane!" -ForegroundColor Green
+    }
+}
