@@ -99,9 +99,14 @@ public partial class MainWindow : FluentWindow
 
         ToolbarVaultBtn.Content = "🔑 " + L10n.T("Tools_Vault").TrimEnd('.');
         ToolbarSaveBtn.Content = L10n.T("File_Save");
-        ToolbarNewConnBtn.Content = "+ " + L10n.T("Edit_NewConn");
+        ToolbarNewConnBtn.Content = "+ " + L10n.T("Edit_NewConn") + " ▾";
         ToolbarNewFolderBtn.Content = "+ " + L10n.T("Edit_NewFolder");
         ToolbarSettingsBtn.Content = "⚙ " + L10n.T("Edit_Settings").TrimEnd('.');
+        if (ToolbarSessionLogBtn is not null) ToolbarSessionLogBtn.Content = "📄 " + L10n.T("Toolbar_SessionLog") + " ▾";
+        if (SessionLogTimestampsMenuItem is not null) SessionLogTimestampsMenuItem.Header = L10n.T("SessionLog_Timestamps");
+        if (SessionLogMaskSecretsMenuItem is not null) SessionLogMaskSecretsMenuItem.Header = L10n.T("SessionLog_MaskSecrets");
+        if (SessionLogRevealMenuItem is not null) SessionLogRevealMenuItem.Header = L10n.T("SessionLog_Reveal");
+        RefreshConnectionStatusBar();
         ToolbarConnectBtn.Content = "▶ " + L10n.T("Edit_Connect");
 
         CtxConnect.Header = "▶  " + L10n.T("Edit_Connect");
@@ -676,7 +681,15 @@ public partial class MainWindow : FluentWindow
 
 
         var headerPanel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 0, 1) };
-        headerPanel.Children.Add(new System.Windows.Controls.Image { Source = NodeIconCatalog.ResolveImage(node), Width = 16, Height = 16, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
+        var iconGrid = new Grid { Width = 16, Height = 16, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+        iconGrid.Children.Add(new System.Windows.Controls.Image { Source = NodeIconCatalog.ResolveImage(node), Width = 16, Height = 16 });
+        if (!node.IsContainer)
+        {
+            var badge = CreateConnectedBadge();
+            badge.Visibility = _activeNodeIds.Contains(node.Id) ? Visibility.Visible : Visibility.Collapsed;
+            iconGrid.Children.Add(badge);
+        }
+        headerPanel.Children.Add(iconGrid);
         headerPanel.Children.Add(new TextBlock
         {
             Text = node.Name,
@@ -802,6 +815,9 @@ public partial class MainWindow : FluentWindow
 
     private void OpenSessionTab(MRNGNode node)
     {
+        _activeNodeIds.Add(node.Id);
+        UpdateTreeConnectedBadges();
+        RefreshPanelTabBar(); // OpenSessionTab
         if (string.IsNullOrWhiteSpace(node.Hostname))
         {
             DarkDialogWindow.Show(this, "Missing Hostname", $"Connection \"{node.Name}\" does not have a hostname configured.");
@@ -899,6 +915,9 @@ public partial class MainWindow : FluentWindow
             cleanupAction?.Invoke();
             var ownerTabControl = ItemsControl.ItemsControlFromItemContainer(tabItem) as System.Windows.Controls.TabControl ?? targetControl;
             ownerTabControl.Items.Remove(tabItem);
+            _activeNodeIds.Remove(node.Id);
+            UpdateTreeConnectedBadges();
+            RefreshPanelTabBar();
 
             if (SessionsTabControl.Items.Count == 0 && SessionsTabControl2.Items.Count > 0)
             {
@@ -916,6 +935,7 @@ public partial class MainWindow : FluentWindow
                 SetSplitMode(SplitOrientationMode.None);
             }
 
+            RefreshPanelTabBar();
             if (SessionsTabControl.Items.Count == 0 && SessionsTabControl2.Items.Count == 0)
             {
                 SessionsSplitGrid.Visibility = Visibility.Collapsed;
@@ -1078,6 +1098,8 @@ public partial class MainWindow : FluentWindow
 
         var nodePanel = (node.Panel ?? "").Trim();
         tabItem.Tag = nodePanel;
+        _activeNodeIds.Add(node.Id);
+        UpdateTreeConnectedBadges();
         if (!string.IsNullOrEmpty(nodePanel))
             tabItem.ToolTip = $"Panel: {nodePanel}";
         tabItem.ContextMenu = tabMenu;
@@ -1088,6 +1110,8 @@ public partial class MainWindow : FluentWindow
         SessionsSplitGrid.Visibility = Visibility.Visible;
         targetControl.Visibility = Visibility.Visible;
         targetControl.Items.Add(tabItem);
+        _selectedPanel = string.IsNullOrEmpty(nodePanel) ? "Default" : nodePanel;
+        RefreshPanelTabBar();
         targetControl.SelectedItem = tabItem;
 
         if (sessionContent is TerminalSessionView tv)
@@ -1698,77 +1722,482 @@ public partial class MainWindow : FluentWindow
         await CheckForAppUpdatesAsync(showIfUpToDate: true);
     }
 
-    private void ToggleMultiExec_Click(object sender, RoutedEventArgs e)
-    {
-        if (MultiExecBar.Visibility == Visibility.Visible)
-        {
-            MultiExecBar.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            MultiExecBar.Visibility = Visibility.Visible;
-            MultiExecInput.Focus();
-            MultiExecInput.SelectAll();
-        }
-    }
 
-    private void MultiExecInput_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter)
-        {
-            e.Handled = true;
-            ExecuteMultiExec();
-        }
-        else if (e.Key == Key.Escape)
-        {
-            e.Handled = true;
-            MultiExecBar.Visibility = Visibility.Collapsed;
-        }
-    }
+    private bool _isMultiExecActive;
+    private bool _isBroadcastingInput;
+    private readonly Dictionary<TerminalSessionView, Action<string>> _multiExecHandlers = new();
+    private MultiExecLayout _multiExecLayout = MultiExecLayout.TwoSideBySide;
+    private readonly List<(TabItem Tab, System.Windows.Controls.TabControl Owner, TerminalSessionView View, string Title)> _multiExecBindings = new();
 
-    private void MultiExecSend_Click(object sender, RoutedEventArgs e)
-    {
-        ExecuteMultiExec();
-    }
+    private void ToggleMultiExec_Click(object sender, RoutedEventArgs e) => OpenMultiExecPicker();
+    private void MultiExecConfigure_Click(object sender, RoutedEventArgs e) => OpenMultiExecPicker();
+    private void MultiExecExit_Click(object sender, RoutedEventArgs e) { ExitMultiExec(); RefreshPanelTabBar(); }
 
-    private void ExecuteMultiExec()
+    private void OpenMultiExecPicker()
     {
-        string cmd = MultiExecInput.Text ?? "";
-        if (string.IsNullOrEmpty(cmd))
+        var eligible = new List<MultiExecSessionItem>();
+        foreach (var tab in SessionsTabControl.Items.Cast<TabItem>().Concat(SessionsTabControl2.Items.Cast<TabItem>()))
+        {
+            if (tab.Content is TerminalSessionView tv)
+                eligible.Add(new MultiExecSessionItem { Tab = tab, View = tv, Title = GetTabTitle(tab), Host = tab.ToolTip as string ?? "" });
+        }
+        foreach (var b in _multiExecBindings)
+        {
+            if (!eligible.Any(x => x.View == b.View))
+                eligible.Add(new MultiExecSessionItem { Tab = b.Tab, View = b.View, Title = b.Title, Host = b.Tab.ToolTip as string ?? "" });
+        }
+
+        var preselected = _multiExecBindings.Select(x => x.View).ToList();
+        var picker = new MultiExecPickerWindow(this, eligible, preselected, _multiExecLayout, _isMultiExecActive);
+        bool? ok = picker.ShowDialog();
+        if (picker.RequestExit)
+        {
+            ExitMultiExec(); RefreshPanelTabBar();
             return;
-
-        string payload = (MultiExecAppendEnter.IsChecked == true) ? cmd + "\r" : cmd;
-        bool currentPaneOnly = MultiExecScopeCombo.SelectedIndex == 1;
-
-        var tabs = new System.Collections.Generic.List<TabItem>();
-        if (currentPaneOnly)
-        {
-            var activePane = (_splitMode != SplitOrientationMode.None && _activePaneIndex == 2)
-                ? SessionsTabControl2
-                : SessionsTabControl;
-            tabs.AddRange(activePane.Items.Cast<TabItem>());
         }
-        else
+        if (ok == true && picker.ResultSessions.Count >= 2)
         {
-            tabs.AddRange(SessionsTabControl.Items.Cast<TabItem>());
-            tabs.AddRange(SessionsTabControl2.Items.Cast<TabItem>());
+            _multiExecLayout = picker.SelectedLayout;
+            StartMultiExec(picker.ResultSessions);
+        }
+    }
+
+    private void StartMultiExec(List<MultiExecSessionItem> selected)
+    {
+        ExitMultiExec(); RefreshPanelTabBar();
+        _isMultiExecActive = true;
+
+        MultiExecGridHost.Children.Clear();
+        MultiExecGridHost.RowDefinitions.Clear();
+        MultiExecGridHost.ColumnDefinitions.Clear();
+
+        foreach (var item in selected)
+        {
+            var owner = (ItemsControl.ItemsControlFromItemContainer(item.Tab) as System.Windows.Controls.TabControl) ?? SessionsTabControl;
+            owner.Items.Remove(item.Tab);
+            item.Tab.Content = null;
+            var sourceView = item.View;
+            Action<string> handler = text => OnMultiExecBroadcastInput(sourceView, text);
+            _multiExecHandlers[sourceView] = handler;
+            sourceView.UserInputSent += handler;
+            _multiExecBindings.Add((item.Tab, owner, item.View, item.Title));
         }
 
-        int sentCount = 0;
-        foreach (var tab in tabs)
+        MultiExecHeaderTitle.Text = $"MultiExec ({_multiExecBindings.Count})";
+        BuildMultiExecGridLayout(_multiExecLayout);
+
+        SessionsSplitGrid.Visibility = Visibility.Collapsed;
+        MultiExecHost.Visibility = Visibility.Visible;
+    }
+
+    private void ExitMultiExec()
+    {
+        if (!_isMultiExecActive && _multiExecBindings.Count == 0) return;
+
+        foreach (var b in _multiExecBindings)
         {
-            if (tab.Content is TerminalSessionView termView)
+            if (_multiExecHandlers.TryGetValue(b.View, out var h))
             {
-                termView.SendRawText(payload);
-                sentCount++;
+                b.View.UserInputSent -= h;
+                _multiExecHandlers.Remove(b.View);
+            }
+            if (b.View.Parent is System.Windows.Controls.Panel p) p.Children.Remove(b.View);
+            b.Tab.Content = b.View;
+            if (!b.Owner.Items.Contains(b.Tab))
+                b.Owner.Items.Add(b.Tab);
+        }
+        _multiExecBindings.Clear();
+        MultiExecGridHost.Children.Clear();
+        _isMultiExecActive = false;
+
+        MultiExecHost.Visibility = Visibility.Collapsed;
+        SessionsSplitGrid.Visibility = (SessionsTabControl.Items.Count > 0 || SessionsTabControl2.Items.Count > 0)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        var activeTab = SessionsTabControl.SelectedItem as TabItem
+            ?? (SessionsTabControl.Items.Count > 0 ? SessionsTabControl.Items[0] as TabItem : null);
+        if (activeTab is not null)
+        {
+            SessionsTabControl.SelectedItem = activeTab;
+            if (activeTab.Content is TerminalSessionView tv)
+                Dispatcher.BeginInvoke(() => tv.FocusTerminal());
+        }
+    }
+
+    private void OnMultiExecBroadcastInput(TerminalSessionView senderView, string text)
+    {
+        if (!_isMultiExecActive || MultiExecBroadcastCheck.IsChecked != true || _isBroadcastingInput)
+            return;
+        _isBroadcastingInput = true;
+        try
+        {
+            foreach (var b in _multiExecBindings)
+            {
+                if (ReferenceEquals(b.View, senderView))
+                    continue;
+                b.View.SendRawText(text);
             }
         }
+        finally
+        {
+            _isBroadcastingInput = false;
+        }
+    }
 
-        StatusText.Text = sentCount > 0
-            ? $"MultiExec: wysłano polecenie do {sentCount} sesji SSH."
-            : "MultiExec: brak otwartych sesji SSH w wybranym zakresie.";
+    private void BuildMultiExecGridLayout(MultiExecLayout layout)
+    {
+        MultiExecGridHost.Children.Clear();
+        MultiExecGridHost.RowDefinitions.Clear();
+        MultiExecGridHost.ColumnDefinitions.Clear();
 
-        MultiExecInput.SelectAll();
-        MultiExecInput.Focus();
+        void AddRows(int n) { for (int i = 0; i < n; i++) MultiExecGridHost.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); }
+        void AddCols(int n) { for (int i = 0; i < n; i++) MultiExecGridHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); }
+        void Place(int idx, int r, int c, int rs = 1, int cs = 1)
+        {
+            if (idx >= _multiExecBindings.Count) return;
+            var b = _multiExecBindings[idx];
+            var box = new Border
+            {
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0x2A, 0x30, 0x3D)),
+                BorderThickness = new Thickness(1),
+                Child = new DockPanel
+                {
+                    Children =
+                    {
+                        new TextBlock { Text = b.Title, FontSize = 11, Padding = new Thickness(8, 3, 8, 3), Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x22, 0x2B)), Foreground = System.Windows.Media.Brushes.LightGray }
+                    }
+                }
+            };
+            var dock = (DockPanel)box.Child;
+            DockPanel.SetDock(dock.Children[0], Dock.Top);
+            if (b.View.Parent is System.Windows.Controls.Panel oldP) oldP.Children.Remove(b.View);
+            dock.Children.Add(b.View);
+            Grid.SetRow(box, r); Grid.SetColumn(box, c);
+            Grid.SetRowSpan(box, rs); Grid.SetColumnSpan(box, cs);
+            MultiExecGridHost.Children.Add(box);
+        }
+
+        switch (layout)
+        {
+            case MultiExecLayout.TwoSideBySide:
+                AddRows(1); AddCols(2); Place(0, 0, 0); Place(1, 0, 1); break;
+            case MultiExecLayout.TwoStacked:
+                AddRows(2); AddCols(1); Place(0, 0, 0); Place(1, 1, 0); break;
+            case MultiExecLayout.ThreeTwoTopOneBottom:
+                AddRows(2); AddCols(2); Place(0, 0, 0); Place(1, 0, 1); Place(2, 1, 0, 1, 2); break;
+            case MultiExecLayout.ThreeOneTopTwoBottom:
+                AddRows(2); AddCols(2); Place(0, 0, 0, 1, 2); Place(1, 1, 0); Place(2, 1, 1); break;
+            case MultiExecLayout.ThreeOneLeftTwoRight:
+                AddRows(2); AddCols(2); Place(0, 0, 0, 2, 1); Place(1, 0, 1); Place(2, 1, 1); break;
+            case MultiExecLayout.ThreeTwoLeftOneRight:
+                AddRows(2); AddCols(2); Place(0, 0, 0); Place(1, 1, 0); Place(2, 0, 1, 2, 1); break;
+            case MultiExecLayout.FourColumns:
+                AddRows(1); AddCols(4); Place(0, 0, 0); Place(1, 0, 1); Place(2, 0, 2); Place(3, 0, 3); break;
+            case MultiExecLayout.FourRows:
+                AddRows(4); AddCols(1); Place(0, 0, 0); Place(1, 1, 0); Place(2, 2, 0); Place(3, 3, 0); break;
+            default:
+                AddRows(2); AddCols(2); Place(0, 0, 0); Place(1, 0, 1); Place(2, 1, 0); Place(3, 1, 1); break;
+        }
+    }
+
+    private static string GetTabTitle(TabItem tab)
+    {
+        if (tab.Header is StackPanel sp && sp.Children.OfType<TextBlock>().FirstOrDefault() is TextBlock tb)
+            return tb.Text;
+        return tab.Header?.ToString() ?? "Session";
+    }
+
+    private string? _selectedPanel;
+
+    private string GetNormalizedPanel(TabItem tab)
+    {
+        var p = (tab.Tag as string)?.Trim();
+        return string.IsNullOrEmpty(p) ? "Default" : p;
+    }
+
+    private void RefreshPanelTabBar()
+    {
+        var allTabs = SessionsTabControl.Items.Cast<TabItem>()
+            .Concat(SessionsTabControl2.Items.Cast<TabItem>())
+            .ToList();
+
+        if (allTabs.Count == 0)
+        {
+            SessionsAreaHost.Visibility = Visibility.Collapsed;
+            PanelTabBarBorder.Visibility = Visibility.Collapsed;
+            _selectedPanel = null;
+            return;
+        }
+
+        SessionsAreaHost.Visibility = Visibility.Visible;
+
+        var panels = allTabs
+            .Select(GetNormalizedPanel)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (_selectedPanel == null || !panels.Contains(_selectedPanel, StringComparer.OrdinalIgnoreCase))
+            _selectedPanel = panels[0];
+
+        // Pokazuj pasek paneli tylko gdy jest > 1 panel (albo zawsze gdy istnieje nazwany panel)
+        PanelTabBarBorder.Visibility = (panels.Count > 1 || !string.Equals(panels[0], "Default", StringComparison.OrdinalIgnoreCase))
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+        PanelTabBarHost.Children.Clear();
+        foreach (var panel in panels)
+        {
+            int count = allTabs.Count(t => string.Equals(GetNormalizedPanel(t), panel, StringComparison.OrdinalIgnoreCase));
+            bool isSel = string.Equals(panel, _selectedPanel, StringComparison.OrdinalIgnoreCase);
+
+            var sp = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+            sp.Children.Add(new TextBlock
+            {
+                Text = panel,
+                FontSize = 12,
+                FontWeight = isSel ? FontWeights.SemiBold : FontWeights.Normal,
+                Foreground = isSel ? System.Windows.Media.Brushes.White : new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x94, 0xA3, 0xB8)),
+                Margin = new Thickness(0, 0, 6, 0)
+            });
+            sp.Children.Add(new TextBlock
+            {
+                Text = count.ToString(),
+                FontSize = 10.5,
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x94, 0xA3, 0xB8)),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+
+            var btn = new System.Windows.Controls.Button
+            {
+                Content = sp,
+                Padding = new Thickness(10, 4, 10, 4),
+                Margin = new Thickness(0, 0, 4, 0),
+                BorderThickness = new Thickness(0),
+                Background = isSel
+                    ? new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x38, 0x3B, 0x82, 0xF6))
+                    : System.Windows.Media.Brushes.Transparent,
+                Cursor = System.Windows.Input.Cursors.Hand
+            };
+            var captured = panel;
+            btn.Click += (_, _) =>
+            {
+                _selectedPanel = captured;
+                ApplyPanelFilter();
+                RefreshPanelTabBar();
+            };
+            PanelTabBarHost.Children.Add(btn);
+        }
+
+        ApplyPanelFilter();
+    }
+
+    private void ApplyPanelFilter()
+    {
+        if (string.IsNullOrEmpty(_selectedPanel)) return;
+
+        foreach (var tc in new[] { SessionsTabControl, SessionsTabControl2 })
+        {
+            TabItem? firstVisible = null;
+            foreach (TabItem tab in tc.Items)
+            {
+                bool match = string.Equals(GetNormalizedPanel(tab), _selectedPanel, StringComparison.OrdinalIgnoreCase);
+                tab.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
+                if (match && firstVisible == null) firstVisible = tab;
+            }
+            if (tc.SelectedItem is TabItem sel && sel.Visibility != Visibility.Visible && firstVisible != null)
+                tc.SelectedItem = firstVisible;
+        }
+    }
+
+    private void ConnectionsTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+        => RefreshConnectionStatusBar();
+
+    private void RefreshConnectionStatusBar()
+    {
+        if (ConnectionStatusBarContent is null) return;
+        ConnectionStatusBarContent.Children.Clear();
+
+        var node = SelectedNode;
+        if (node is null)
+        {
+            ConnectionStatusBarContent.Children.Add(new TextBlock
+            {
+                Text = L10n.T("StatusBar_NoSelection"),
+                Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)),
+                FontSize = 12
+            });
+            return;
+        }
+
+        void AddRow(string label, string value, bool mono = false, string? trailing = null)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+            var lbl = new TextBlock
+            {
+                Text = label,
+                Width = 62,
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            DockPanel.SetDock(lbl, Dock.Left);
+            row.Children.Add(lbl);
+
+            var copyBtn = new System.Windows.Controls.Button
+            {
+                Content = "📋",
+                Padding = new Thickness(4, 0, 4, 0),
+                FontSize = 11,
+                Background = System.Windows.Media.Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = $"{L10n.T("StatusBar_Copy")}: {label}",
+                IsEnabled = !string.IsNullOrEmpty(value)
+            };
+            var captured = value;
+            copyBtn.Click += (_, _) =>
+            {
+                if (!string.IsNullOrEmpty(captured))
+                    System.Windows.Clipboard.SetText(captured);
+            };
+            DockPanel.SetDock(copyBtn, Dock.Right);
+            row.Children.Add(copyBtn);
+
+            if (!string.IsNullOrEmpty(trailing))
+            {
+                var tr = new TextBlock
+                {
+                    Text = trailing,
+                    FontSize = 11,
+                    Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(4, 0, 4, 0)
+                };
+                DockPanel.SetDock(tr, Dock.Right);
+                row.Children.Add(tr);
+            }
+
+            row.Children.Add(new TextBlock
+            {
+                Text = string.IsNullOrEmpty(value) ? "—" : value,
+                FontSize = 12,
+                FontFamily = mono ? new System.Windows.Media.FontFamily("Consolas") : System.Windows.SystemFonts.MessageFontFamily,
+                Foreground = string.IsNullOrEmpty(value)
+                    ? new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B))
+                    : new SolidColorBrush(Color.FromRgb(0xE2, 0xE8, 0xF0)),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+
+            ConnectionStatusBarContent.Children.Add(row);
+        }
+
+        if (node.IsContainer)
+        {
+            AddRow(L10n.T("StatusBar_Name"), node.Name, mono: false, trailing: $"{node.Children.Count} {L10n.T("StatusBar_Elements")}");
+        }
+        else
+        {
+            AddRow(L10n.T("StatusBar_Name"), node.Name);
+            AddRow(L10n.T("StatusBar_Host"), node.Hostname, mono: true);
+            AddRow(L10n.T("StatusBar_User"), node.Username, mono: true);
+            if (!string.IsNullOrEmpty(node.Domain))
+                AddRow(L10n.T("StatusBar_Domain"), node.Domain, mono: true);
+        }
+    }
+
+    private readonly HashSet<string> _activeNodeIds = new(StringComparer.OrdinalIgnoreCase);
+
+    private static FrameworkElement CreateConnectedBadge()
+    {
+        var g = new Grid
+        {
+            Width = 8,
+            Height = 8,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, -2, -1)
+        };
+        g.Children.Add(new System.Windows.Shapes.Ellipse
+        {
+            Width = 8,
+            Height = 8,
+            Fill = new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E)),
+            Stroke = new SolidColorBrush(Color.FromArgb(0x66, 0x00, 0x00, 0x00)),
+            StrokeThickness = 0.5
+        });
+        g.Children.Add(new System.Windows.Shapes.Polygon
+        {
+            Points = new PointCollection(new[] { new System.Windows.Point(2.8, 2.0), new System.Windows.Point(2.8, 6.0), new System.Windows.Point(6.2, 4.0) }),
+            Fill = System.Windows.Media.Brushes.White
+        });
+        return g;
+    }
+
+    private void UpdateTreeConnectedBadges()
+    {
+        void Walk(ItemsControl ic)
+        {
+            foreach (var obj in ic.Items)
+            {
+                if (obj is not TreeViewItem tvi) continue;
+                if (tvi.Tag is MRNGNode n && !n.IsContainer && tvi.Header is StackPanel sp && sp.Children.Count > 0 && sp.Children[0] is Grid iconGrid)
+                {
+                    if (iconGrid.Children.Count > 1)
+                        iconGrid.Children[1].Visibility = _activeNodeIds.Contains(n.Id) ? Visibility.Visible : Visibility.Collapsed;
+                }
+                Walk(tvi);
+            }
+        }
+        Walk(ConnectionsTree);
+    }
+
+    private bool _sessionLogActive;
+    private string? _sessionLogActivePath;
+
+    private void NewConnectionMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.ContextMenu is not null)
+        {
+            fe.ContextMenu.PlacementTarget = fe;
+            fe.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            fe.ContextMenu.IsOpen = true;
+        }
+    }
+
+    private void NewConnectionProtocol_Click(object sender, RoutedEventArgs e)
+    {
+        NewConnection_Click(sender, e);
+    }
+
+    private void SessionLogMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (SessionLogToggleMenuItem is not null)
+            SessionLogToggleMenuItem.Header = _sessionLogActive ? L10n.T("SessionLog_Stop") : L10n.T("SessionLog_Start");
+        if (SessionLogRevealMenuItem is not null)
+            SessionLogRevealMenuItem.IsEnabled = !string.IsNullOrEmpty(_sessionLogActivePath) && System.IO.File.Exists(_sessionLogActivePath);
+
+        if (sender is FrameworkElement fe && fe.ContextMenu is not null)
+        {
+            fe.ContextMenu.PlacementTarget = fe;
+            fe.ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+            fe.ContextMenu.IsOpen = true;
+        }
+    }
+
+    private void SessionLogToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _sessionLogActive = !_sessionLogActive;
+        StatusText.Text = _sessionLogActive ? "Session Log: recording started" : "Session Log: stopped";
+    }
+
+    private void SessionLogOption_Click(object sender, RoutedEventArgs e) { }
+
+    private void SessionLogReveal_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrEmpty(_sessionLogActivePath) && System.IO.File.Exists(_sessionLogActivePath))
+            System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{_sessionLogActivePath}\"");
     }
 }

@@ -19,7 +19,6 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <ui:TitleBar Grid.Row="0" x:Name="AppTitleBar" Title="GhostSocket" />
@@ -102,19 +101,42 @@
 
                     <Border Background="#262A34" CornerRadius="7" Padding="3" Margin="0,0,8,0">
                         <StackPanel Orientation="Horizontal">
-                            <ui:Button x:Name="ToolbarNewConnBtn" Content="+ Connection" Background="Transparent" BorderThickness="0" Padding="9,4" Click="NewConnection_Click" />
-                            <ui:Button x:Name="ToolbarNewFolderBtn" Content="+ Folder" Background="Transparent" BorderThickness="0" Padding="9,4" Click="NewFolder_Click" />
+                            <ui:Button x:Name="ToolbarNewConnBtn" Content="+ Connection ▾" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="9,4" Click="NewConnectionMenu_Click" ToolTip="New Connection">
+                                <ui:Button.ContextMenu>
+                                    <ContextMenu x:Name="NewConnectionProtocolMenu">
+                                        <MenuItem Header="RDP" Tag="RDP" Click="NewConnectionProtocol_Click" />
+                                        <MenuItem Header="SSH2" Tag="SSH2" Click="NewConnectionProtocol_Click" />
+                                        <MenuItem Header="Telnet" Tag="Telnet" Click="NewConnectionProtocol_Click" />
+                                        <MenuItem Header="HTTP" Tag="HTTP" Click="NewConnectionProtocol_Click" />
+                                        <MenuItem Header="HTTPS" Tag="HTTPS" Click="NewConnectionProtocol_Click" />
+                                        <MenuItem Header="External App (IntApp)" Tag="IntApp" Click="NewConnectionProtocol_Click" />
+                                    </ContextMenu>
+                                </ui:Button.ContextMenu>
+                            </ui:Button>
+                            <ui:Button x:Name="ToolbarNewFolderBtn" Content="+ Folder" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="9,4" Click="NewFolder_Click" />
+                            <ui:Button x:Name="ToolbarSessionLogBtn" Content="📄 Session Log ▾" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="9,4" Click="SessionLogMenu_Click" ToolTip="Record Session Log">
+                                <ui:Button.ContextMenu>
+                                    <ContextMenu x:Name="SessionLogContextMenu">
+                                        <MenuItem x:Name="SessionLogToggleMenuItem" Header="Start Recording Log" Click="SessionLogToggle_Click" />
+                                        <Separator />
+                                        <MenuItem x:Name="SessionLogTimestampsMenuItem" Header="Timestamps" IsCheckable="True" Click="SessionLogOption_Click" />
+                                        <MenuItem x:Name="SessionLogMaskSecretsMenuItem" Header="Mask Secrets" IsCheckable="True" IsChecked="True" Click="SessionLogOption_Click" />
+                                        <Separator />
+                                        <MenuItem x:Name="SessionLogRevealMenuItem" Header="Reveal Log File in Explorer" Click="SessionLogReveal_Click" IsEnabled="False" />
+                                    </ContextMenu>
+                                </ui:Button.ContextMenu>
+                            </ui:Button>
                         </StackPanel>
                     </Border>
 
                     <Border Background="#262A34" CornerRadius="7" Padding="3" Margin="0,0,8,0">
                         <StackPanel Orientation="Horizontal">
-                            <ui:Button x:Name="ToolbarOpenBtn" Content="📂 Open" Background="Transparent" BorderThickness="0" Padding="8,4" Click="OpenFile_Click" />
-                            <ui:Button x:Name="ToolbarImportBtn" Content="📥 Import" Background="Transparent" BorderThickness="0" Padding="8,4" Click="ImportRoyalTS_Click" />
-                            <ui:Button Content="⤢" Background="Transparent" BorderThickness="0" Padding="8,4" Click="ExpandAll_Click" />
-                            <ui:Button Content="⤡" Background="Transparent" BorderThickness="0" Padding="8,4" Click="CollapseAll_Click" />
-                            <ui:Button Content="⇅" Background="Transparent" BorderThickness="0" Padding="8,4" Click="SortTree_Click" />
-                            <ui:Button x:Name="ToolbarSettingsBtn" Content="⚙ Settings" Background="Transparent" BorderThickness="0" Padding="8,4" Click="EditSelected_Click" />
+                            <ui:Button x:Name="ToolbarOpenBtn" Content="📂 Open" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="8,4" Click="OpenFile_Click" />
+                            <ui:Button x:Name="ToolbarImportBtn" Content="📥 Import" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="8,4" Click="ImportRoyalTS_Click" />
+                            <ui:Button Content="⤢" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="8,4" Click="ExpandAll_Click" />
+                            <ui:Button Content="⤡" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="8,4" Click="CollapseAll_Click" />
+                            <ui:Button Content="⇅" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="8,4" Click="SortTree_Click" />
+                            <ui:Button x:Name="ToolbarSettingsBtn" Content="⚙ Settings" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="8,4" Click="EditSelected_Click" />
                         </StackPanel>
                     </Border>
 
@@ -139,13 +161,110 @@
                                 PlaceholderText="🔍 Search connections..."
                                 TextChanged="SearchBox_TextChanged" />
 
+                                        <Border x:Name="ConnectionStatusBarBorder"
+                            DockPanel.Dock="Bottom"
+                            Background="#181B22"
+                            BorderBrush="#262B36"
+                            BorderThickness="0,1,0,0"
+                            Padding="10,8">
+                        <StackPanel x:Name="ConnectionStatusBarContent" />
+                    </Border>
                     <TreeView x:Name="ConnectionsTree"
                               Background="Transparent"
-                              BorderThickness="0"
-                              Padding="4"
+                              BorderThickness="0" FocusVisualStyle="{x:Null}"
                               KeyDown="ConnectionsTree_KeyDown"
                               PreviewMouseRightButtonDown="ConnectionsTree_PreviewMouseRightButtonDown"
-                              MouseDoubleClick="ConnectionsTree_MouseDoubleClick">
+                              MouseDoubleClick="ConnectionsTree_MouseDoubleClick" SelectedItemChanged="ConnectionsTree_SelectedItemChanged">
+                        <TreeView.Resources>
+                            <Style TargetType="{x:Type TreeViewItem}">
+                                <Setter Property="OverridesDefaultStyle" Value="True" />
+                                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                <Setter Property="Background" Value="Transparent" />
+                                <Setter Property="Padding" Value="4,3" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="{x:Type TreeViewItem}">
+                                            <StackPanel>
+                                                <Border x:Name="Bd"
+                                                        Background="Transparent"
+                                                        CornerRadius="4"
+                                                        Margin="0,1"
+                                                        Padding="{TemplateBinding Padding}">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <ToggleButton x:Name="Expander"
+                                                                      Grid.Column="0"
+                                                                      IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}"
+                                                                      ClickMode="Press"
+                                                                      Width="16" Height="16"
+                                                                      Margin="0,0,4,0"
+                                                                      Background="Transparent"
+                                                                      BorderThickness="0" FocusVisualStyle="{x:Null}"
+                                                                      Foreground="#94A3B8">
+                                                            <ToggleButton.Template>
+                                                                <ControlTemplate TargetType="ToggleButton">
+                                                                    <Grid Background="Transparent" Width="16" Height="16">
+                                                                        <Border Width="9" Height="9"
+                                                                                Background="#161920"
+                                                                                BorderBrush="#40FFFFFF"
+                                                                                BorderThickness="1"
+                                                                                HorizontalAlignment="Center"
+                                                                                VerticalAlignment="Center">
+                                                                            <Grid>
+                                                                                <Rectangle Width="5" Height="1"
+                                                                                           Fill="#99FFFFFF"
+                                                                                           HorizontalAlignment="Center"
+                                                                                           VerticalAlignment="Center" />
+                                                                                <Rectangle x:Name="VerticalPlus"
+                                                                                           Width="1" Height="5"
+                                                                                           Fill="#99FFFFFF"
+                                                                                           HorizontalAlignment="Center"
+                                                                                           VerticalAlignment="Center" />
+                                                                            </Grid>
+                                                                        </Border>
+                                                                    </Grid>
+                                                                    <ControlTemplate.Triggers>
+                                                                        <Trigger Property="IsChecked" Value="True">
+                                                                            <Setter TargetName="VerticalPlus" Property="Visibility" Value="Collapsed" />
+                                                                        </Trigger>
+                                                                    </ControlTemplate.Triggers>
+                                                                </ControlTemplate>
+                                                            </ToggleButton.Template>
+                                                        </ToggleButton>
+                                                        <ContentPresenter x:Name="PART_Header"
+                                                                          Grid.Column="1"
+                                                                          ContentSource="Header"
+                                                                          VerticalAlignment="Center"
+                                                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                                                    </Grid>
+                                                </Border>
+                                                <ItemsPresenter x:Name="ItemsHost" Margin="14,0,0,0" />
+                                            </StackPanel>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsExpanded" Value="False">
+                                                    <Setter TargetName="ItemsHost" Property="Visibility" Value="Collapsed" />
+                                                </Trigger>
+                                                <Trigger Property="HasItems" Value="False">
+                                                    <Setter TargetName="Expander" Property="Visibility" Value="Hidden" />
+                                                </Trigger>
+                                                <Trigger SourceName="Bd" Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#252A36" />
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#223552" />
+                                                    <Setter TargetName="Bd" Property="BorderBrush" Value="#3B82F6" />
+                                                    <Setter TargetName="Bd" Property="BorderThickness" Value="2,0,0,0" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </TreeView.Resources>
                         <TreeView.ContextMenu>
                             <ContextMenu>
                                 <MenuItem x:Name="CtxConnect" Header="▶  Connect" FontWeight="SemiBold" Click="ConnectSelected_Click" />
@@ -180,7 +299,13 @@
                     </StackPanel>
                 </StackPanel>
 
-                <Grid x:Name="SessionsSplitGrid" Visibility="Collapsed">
+                <DockPanel x:Name="SessionsAreaHost" Visibility="Collapsed">
+                    <Border x:Name="PanelTabBarBorder" DockPanel.Dock="Top" Background="#161920" BorderBrush="#262B36" BorderThickness="0,0,0,1" Padding="6,3" Visibility="Collapsed">
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="PanelTabBarHost" Orientation="Horizontal" />
+                        </ScrollViewer>
+                    </Border>
+                    <Grid x:Name="SessionsSplitGrid" Visibility="Collapsed">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition x:Name="Pane1Col" Width="*" MinWidth="180" />
                         <ColumnDefinition x:Name="SplitterCol" Width="0" />
@@ -195,7 +320,7 @@
                     <TabControl x:Name="SessionsTabControl"
                                 Grid.Row="0" Grid.Column="0"
                                 Background="#12141A"
-                                BorderThickness="0"
+                                BorderThickness="0" FocusVisualStyle="{x:Null}"
                                 GotFocus="Pane1_GotFocus"
                                 SelectionChanged="SessionsTabControl_SelectionChanged" />
 
@@ -211,43 +336,38 @@
                                 Grid.Row="0" Grid.Column="2"
                                 Visibility="Collapsed"
                                 Background="#12141A"
-                                BorderThickness="0"
+                                BorderThickness="0" FocusVisualStyle="{x:Null}"
                                 GotFocus="Pane2_GotFocus"
                                 SelectionChanged="SessionsTabControl2_SelectionChanged" />
+                </Grid>
+                </DockPanel>
+
+                <!-- MultiExec 1:1 z macOS: siatka 2-4 terminali + górny pasek sterowania -->
+                <Grid x:Name="MultiExecHost" Visibility="Collapsed" Background="#12141A">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Border Grid.Row="0" Background="#1D2638" BorderBrush="#2A303D" BorderThickness="0,0,0,1" Padding="10,6">
+                        <DockPanel>
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                <ui:Button Content="Layout &amp; Sessions..." Appearance="Secondary" Padding="10,4" Margin="0,0,8,0" Click="MultiExecConfigure_Click" />
+                                <ui:Button Content="Exit MultiExec" Appearance="Danger" Padding="10,4" Click="MultiExecExit_Click" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="MultiExecHeaderTitle" Text="MultiExec (0)" FontWeight="SemiBold" Foreground="#F1F5F9" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                <CheckBox x:Name="MultiExecBroadcastCheck" Content="Broadcast input" IsChecked="True" Foreground="#CBD5E1" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Grid x:Name="MultiExecGridHost" Grid.Row="1" />
                 </Grid>
             </Grid>
         </Grid>
 
         <!-- Status Bar -->
-                <Border x:Name="MultiExecBar"
-                Grid.Row="4"
-                Visibility="Collapsed"
-                Background="#1A1D24"
-                BorderBrush="#2A303D"
-                BorderThickness="0,1,0,0"
-                Padding="10,6">
-            <DockPanel LastChildFill="True">
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0">
-                    <ComboBox x:Name="MultiExecScopeCombo" Width="170" SelectedIndex="0" Margin="0,0,8,0" VerticalAlignment="Center">
-                        <ComboBoxItem Content="Wszystkie sesje SSH" />
-                        <ComboBoxItem Content="Bieżący panel" />
-                    </ComboBox>
-                    <CheckBox x:Name="MultiExecAppendEnter" Content="+ Enter (\r)" IsChecked="True" Foreground="#CBD5E1" Margin="0,0,10,0" VerticalAlignment="Center" />
-                    <ui:Button Content="Wyślij" Appearance="Primary" Padding="12,5" Click="MultiExecSend_Click" />
-                </StackPanel>
-                <TextBox x:Name="MultiExecInput"
-                         Background="#12141A"
-                         Foreground="#F1F5F9"
-                         BorderBrush="#334155"
-                         Padding="8,5"
-                         FontFamily="Consolas"
-                         FontSize="13"
-                         VerticalAlignment="Center"
-                         KeyDown="MultiExecInput_KeyDown" />
-            </DockPanel>
-        </Border>
 
-        <Border Grid.Row="5" Background="#1A1D24" BorderBrush="#262B36" BorderThickness="0,1,0,0" Padding="10,4">
+        <Border Grid.Row="4" Background="#1A1D24" BorderBrush="#262B36" BorderThickness="0,1,0,0" Padding="10,4">
             <DockPanel VerticalAlignment="Center">
                 <TextBlock x:Name="RightStatusText" DockPanel.Dock="Right" Text="mRemoteNG XML 2.8 • AES-256-GCM" Foreground="#94A3B8" FontSize="11.5" />
                 <TextBlock x:Name="StatusText" Text="Ready" Foreground="#CBD5E1" FontSize="11.5" />

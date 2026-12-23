@@ -70,7 +70,13 @@ public sealed class TerminalSessionView : Grid, IDisposable
             CaretBrush = Brushes.LightGray
         };
 
+                RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        Grid.SetRow(_searchBar, 0);
+        Children.Add(_searchBar);
+        Grid.SetRow(_terminalBox, 1);
         Children.Add(_terminalBox);
+        BuildSearchBar();
 
         _flushTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
         {
@@ -130,6 +136,7 @@ public sealed class TerminalSessionView : Grid, IDisposable
         lock (_pendingLock)
         {
             _pendingInput.Append(rawChunk);
+            WriteToSessionLog(rawChunk);
         }
     }
 
@@ -278,7 +285,7 @@ public sealed class TerminalSessionView : Grid, IDisposable
             _terminalBox.Focus();
         if (!string.IsNullOrEmpty(e.Text))
         {
-            _transport.SendText(e.Text);
+            _transport.SendText(e.Text); UserInputSent?.Invoke(e.Text);
             e.Handled = true;
         }
     }
@@ -289,7 +296,7 @@ public sealed class TerminalSessionView : Grid, IDisposable
             (e.Key == Key.Insert && Keyboard.Modifiers == ModifierKeys.Shift))
         {
             if (System.Windows.Clipboard.ContainsText())
-                _transport.SendText(System.Windows.Clipboard.GetText());
+                { var pasteTxt = System.Windows.Clipboard.GetText(); _transport.SendText(pasteTxt); UserInputSent?.Invoke(pasteTxt); }
             e.Handled = true;
             return;
         }
@@ -346,7 +353,7 @@ public sealed class TerminalSessionView : Grid, IDisposable
 
         if (seq is not null)
         {
-            _transport.SendText(seq);
+            _transport.SendText(seq); UserInputSent?.Invoke(seq);
             e.Handled = true;
         }
     }
@@ -366,6 +373,8 @@ public sealed class TerminalSessionView : Grid, IDisposable
         _transport.Dispose();
     }
 
+    public event Action<string>? UserInputSent;
+
     public void SendRawText(string text)
     {
         if (string.IsNullOrEmpty(text))
@@ -375,5 +384,228 @@ public sealed class TerminalSessionView : Grid, IDisposable
             _transport.SendText(text);
         }
         catch { }
+    }
+
+    // --- Search Bar (Ctrl+F) ---
+    private readonly Border _searchBar = new()
+    {
+        Visibility = Visibility.Collapsed,
+        Background = new SolidColorBrush(Color.FromRgb(0x1D, 0x20, 0x28)),
+        BorderBrush = new SolidColorBrush(Color.FromRgb(0x2A, 0x30, 0x3D)),
+        BorderThickness = new Thickness(0, 0, 0, 1),
+        Padding = new Thickness(8, 5, 8, 5)
+    };
+    private readonly System.Windows.Controls.TextBox _searchBox = new()
+    {
+        Width = 220,
+        FontSize = 12,
+        Margin = new Thickness(6, 0, 6, 0),
+        VerticalContentAlignment = VerticalAlignment.Center
+    };
+    private readonly System.Windows.Controls.CheckBox _caseCheck = new()
+    {
+        FontSize = 11.5,
+        Foreground = new SolidColorBrush(Color.FromRgb(0xCB, 0xD5, 0xE1)),
+        VerticalAlignment = VerticalAlignment.Center,
+        Margin = new Thickness(4, 0, 8, 0)
+    };
+    private readonly TextBlock _matchLabel = new()
+    {
+        FontSize = 11.5,
+        FontFamily = new FontFamily("Consolas"),
+        Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)),
+        VerticalAlignment = VerticalAlignment.Center,
+        Margin = new Thickness(4, 0, 8, 0)
+    };
+    private readonly List<int> _matchOffsets = new();
+    private int _currentMatchIdx = -1;
+
+    private void BuildSearchBar()
+    {
+        var sp = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        sp.Children.Add(new TextBlock { Text = "🔍", VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
+        _searchBox.ToolTip = L10n.T("Find_Placeholder");
+        _searchBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                bool forward = (Keyboard.Modifiers & ModifierKeys.Shift) == 0;
+                if (_matchOffsets.Count == 0) RunBufferSearch();
+                else StepMatch(forward);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                ToggleSearchBar(false);
+                e.Handled = true;
+            }
+        };
+        sp.Children.Add(_searchBox);
+
+        var findBtn = new System.Windows.Controls.Button { Content = L10n.T("Find_Button"), Padding = new Thickness(8, 2, 8, 2), FontSize = 11.5, Margin = new Thickness(0, 0, 6, 0) };
+        findBtn.Click += (_, _) => RunBufferSearch();
+        sp.Children.Add(findBtn);
+
+        _caseCheck.Content = L10n.T("Find_CaseSensitive");
+        _caseCheck.Checked += (_, _) => { if (!string.IsNullOrEmpty(_searchBox.Text)) RunBufferSearch(); };
+        _caseCheck.Unchecked += (_, _) => { if (!string.IsNullOrEmpty(_searchBox.Text)) RunBufferSearch(); };
+        sp.Children.Add(_caseCheck);
+
+        sp.Children.Add(_matchLabel);
+
+        var prevBtn = new System.Windows.Controls.Button { Content = "▲", Padding = new Thickness(5, 1, 5, 1), FontSize = 10, Margin = new Thickness(0, 0, 3, 0) };
+        prevBtn.Click += (_, _) => StepMatch(false);
+        sp.Children.Add(prevBtn);
+
+        var nextBtn = new System.Windows.Controls.Button { Content = "▼", Padding = new Thickness(5, 1, 5, 1), FontSize = 10, Margin = new Thickness(0, 0, 8, 0) };
+        nextBtn.Click += (_, _) => StepMatch(true);
+        sp.Children.Add(nextBtn);
+
+        var closeBtn = new System.Windows.Controls.Button { Content = "✕", Padding = new Thickness(6, 1, 6, 1), FontSize = 11, ToolTip = L10n.T("Find_Close"), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
+        closeBtn.Click += (_, _) => ToggleSearchBar(false);
+        sp.Children.Add(closeBtn);
+
+        _searchBar.Child = sp;
+    }
+
+    public void ToggleSearchBar(bool? forceState = null)
+    {
+        bool show = forceState ?? (_searchBar.Visibility != Visibility.Visible);
+        _searchBar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (show)
+        {
+            Dispatcher.BeginInvoke(() => { _searchBox.Focus(); _searchBox.SelectAll(); });
+        }
+        else
+        {
+            _matchOffsets.Clear();
+            _currentMatchIdx = -1;
+            _matchLabel.Text = "";
+            FocusTerminal();
+        }
+    }
+
+    private void RunBufferSearch()
+    {
+        _matchOffsets.Clear();
+        _currentMatchIdx = -1;
+        string q = _searchBox.Text;
+        if (string.IsNullOrEmpty(q))
+        {
+            _matchLabel.Text = "";
+            return;
+        }
+
+        var fullRange = new TextRange(_terminalBox.Document.ContentStart, _terminalBox.Document.ContentEnd);
+        string text = fullRange.Text;
+        var cmp = _caseCheck.IsChecked == true ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        int pos = 0;
+        while ((pos = text.IndexOf(q, pos, cmp)) >= 0)
+        {
+            _matchOffsets.Add(pos);
+            pos += Math.Max(1, q.Length);
+        }
+
+        if (_matchOffsets.Count == 0)
+        {
+            _matchLabel.Text = L10n.T("Find_NoMatches");
+            return;
+        }
+
+        _currentMatchIdx = 0;
+        SelectMatch(_currentMatchIdx, q.Length);
+    }
+
+    private void StepMatch(bool forward)
+    {
+        if (_matchOffsets.Count == 0) return;
+        _currentMatchIdx = forward
+            ? (_currentMatchIdx + 1) % _matchOffsets.Count
+            : (_currentMatchIdx - 1 + _matchOffsets.Count) % _matchOffsets.Count;
+        SelectMatch(_currentMatchIdx, _searchBox.Text.Length);
+    }
+
+    private void SelectMatch(int idx, int length)
+    {
+        _matchLabel.Text = $"{idx + 1}/{_matchOffsets.Count}";
+        var start = GetTextPointerAtOffset(_terminalBox.Document.ContentStart, _matchOffsets[idx]);
+        var end = start is not null ? GetTextPointerAtOffset(start, length) : null;
+        if (start != null && end != null)
+        {
+            _terminalBox.Selection.Select(start, end);
+            (start.Parent as FrameworkContentElement)?.BringIntoView();
+        }
+    }
+
+    private static TextPointer? GetTextPointerAtOffset(TextPointer start, int offset)
+    {
+        var navigator = start;
+        int count = 0;
+        while (navigator != null)
+        {
+            if (navigator.GetPointerContext(LogicalDirection.Forward) == TextPointerContext.Text)
+            {
+                string run = navigator.GetTextInRun(LogicalDirection.Forward);
+                if (count + run.Length >= offset)
+                    return navigator.GetPositionAtOffset(offset - count);
+                count += run.Length;
+            }
+            navigator = navigator.GetNextContextPosition(LogicalDirection.Forward);
+        }
+        return start;
+    }
+
+    // --- Session Log Recording ---
+    private readonly object _logLock = new();
+    private System.IO.StreamWriter? _logWriter;
+    private bool _logTimestamps = true;
+    private bool _logMaskSecrets = true;
+
+    public bool IsSessionLogging => _logWriter is not null;
+    public string? ActiveSessionLogPath { get; private set; }
+
+    public void StartSessionLog(string path, bool includeTimestamps, bool maskSecrets)
+    {
+        lock (_logLock)
+        {
+            StopSessionLog();
+            _logTimestamps = includeTimestamps;
+            _logMaskSecrets = maskSecrets;
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            _logWriter = new System.IO.StreamWriter(path, append: true, System.Text.Encoding.UTF8) { AutoFlush = true };
+            ActiveSessionLogPath = path;
+        }
+    }
+
+    public void SetSessionLogOptions(bool includeTimestamps, bool maskSecrets)
+    {
+        lock (_logLock)
+        {
+            _logTimestamps = includeTimestamps;
+            _logMaskSecrets = maskSecrets;
+        }
+    }
+
+    public void StopSessionLog()
+    {
+        lock (_logLock)
+        {
+            _logWriter?.Dispose();
+            _logWriter = null;
+        }
+    }
+
+    private void WriteToSessionLog(string rawChunk)
+    {
+        lock (_logLock)
+        {
+            if (_logWriter is null || string.IsNullOrEmpty(rawChunk)) return;
+            string line = rawChunk;
+            if (_logMaskSecrets && (line.Contains("password", StringComparison.OrdinalIgnoreCase) || line.Contains("secret", StringComparison.OrdinalIgnoreCase)))
+                line = "[MASKED]\n";
+            if (_logTimestamps)
+                line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {line}";
+            _logWriter.Write(line);
+        }
     }
 }
