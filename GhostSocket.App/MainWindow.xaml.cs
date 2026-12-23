@@ -1612,7 +1612,38 @@ public partial class MainWindow : FluentWindow
         if (result.UpdateAvailable)
         {
             string msg = $"A new version of GhostSocket is available!\n\nCurrent: v{result.CurrentVersion}\nLatest:  v{result.LatestVersion}\n\nOpen the download page on GitHub?";
-            bool open = System.Windows.MessageBox.Show(this, msg, "Update Available", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Information) == System.Windows.MessageBoxResult.Yes;
+            bool open = false;
+            var updateDlg = new Window
+            {
+                Title = "Update Available",
+                Width = 420,
+                SizeToContent = SizeToContent.Height,
+                ResizeMode = ResizeMode.NoResize,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = this,
+                Background = new SolidColorBrush(Color.FromRgb(24, 26, 31)),
+                Foreground = new SolidColorBrush(Color.FromRgb(226, 232, 240)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(63, 68, 78)),
+                BorderThickness = new Thickness(1)
+            };
+            var uStack = new StackPanel { Margin = new Thickness(18) };
+            uStack.Children.Add(new TextBlock
+            {
+                Text = msg,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = new SolidColorBrush(Color.FromRgb(226, 232, 240)),
+                Margin = new Thickness(0, 0, 0, 16)
+            });
+            var btnRow = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
+            var noBtn = new Button { Content = "No", Width = 80, Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
+            var yesBtn = new Button { Content = "Yes", Width = 80, IsDefault = true };
+            noBtn.Click += (_, _) => { open = false; updateDlg.Close(); };
+            yesBtn.Click += (_, _) => { open = true; updateDlg.Close(); };
+            btnRow.Children.Add(noBtn);
+            btnRow.Children.Add(yesBtn);
+            uStack.Children.Add(btnRow);
+            updateDlg.Content = uStack;
+            updateDlg.ShowDialog();
             if (open)
                 GhostSocket.App.Services.GitHubUpdateChecker.OpenUrl(result.DownloadUrl ?? result.ReleaseUrl);
         }
