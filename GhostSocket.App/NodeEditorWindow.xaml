@@ -172,7 +172,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="LblHost" Grid.Column="0" Text="Hostname / IP" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,12,0" />
-                            <ui:TextBox Grid.Column="1" x:Name="HostBox" PlaceholderText="10.64.120.9" />
+                            <ui:TextBox Grid.Column="1" x:Name="HostBox" PlaceholderText="np. 192.168.1.1 lub host.domena.pl" />
                         </Grid>
 
                         <Grid x:Name="PortRow" Margin="0,0,0,10">

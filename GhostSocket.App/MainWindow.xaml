@@ -19,6 +19,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <ui:TitleBar Grid.Row="0" x:Name="AppTitleBar" Title="GhostSocket" />
@@ -89,6 +90,7 @@
                         <TextBlock x:Name="ActiveFilePathSub" Text="Unsaved file" FontSize="10.5" Foreground="#94A3B8" HorizontalAlignment="Right" MaxWidth="190" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
 
+                    <ui:Button x:Name="MultiExecToggleBtn" Content="⌨ MultiExec" Appearance="Secondary" Margin="0,0,8,0" Click="ToggleMultiExec_Click" />
                     <ui:Button x:Name="SplitViewBtn" Content="◫ Split View" Appearance="Secondary" Margin="0,0,8,0" Click="SplitView_Click" />
                     <ui:Button x:Name="AppSettingsBtn" Content="⚙️ Ustawienia" Appearance="Secondary" Margin="0,0,8,0" Click="AppSettings_Click" />
                     <ui:Button x:Name="ToolbarVaultBtn" Content="🔑 Credential Vault" Appearance="Secondary" Margin="0,0,8,0" Click="OpenVault_Click" />
@@ -217,7 +219,35 @@
         </Grid>
 
         <!-- Status Bar -->
-        <Border Grid.Row="4" Background="#1A1D24" BorderBrush="#262B36" BorderThickness="0,1,0,0" Padding="10,4">
+                <Border x:Name="MultiExecBar"
+                Grid.Row="4"
+                Visibility="Collapsed"
+                Background="#1A1D24"
+                BorderBrush="#2A303D"
+                BorderThickness="0,1,0,0"
+                Padding="10,6">
+            <DockPanel LastChildFill="True">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0">
+                    <ComboBox x:Name="MultiExecScopeCombo" Width="170" SelectedIndex="0" Margin="0,0,8,0" VerticalAlignment="Center">
+                        <ComboBoxItem Content="Wszystkie sesje SSH" />
+                        <ComboBoxItem Content="Bieżący panel" />
+                    </ComboBox>
+                    <CheckBox x:Name="MultiExecAppendEnter" Content="+ Enter (\r)" IsChecked="True" Foreground="#CBD5E1" Margin="0,0,10,0" VerticalAlignment="Center" />
+                    <ui:Button Content="Wyślij" Appearance="Primary" Padding="12,5" Click="MultiExecSend_Click" />
+                </StackPanel>
+                <TextBox x:Name="MultiExecInput"
+                         Background="#12141A"
+                         Foreground="#F1F5F9"
+                         BorderBrush="#334155"
+                         Padding="8,5"
+                         FontFamily="Consolas"
+                         FontSize="13"
+                         VerticalAlignment="Center"
+                         KeyDown="MultiExecInput_KeyDown" />
+            </DockPanel>
+        </Border>
+
+        <Border Grid.Row="5" Background="#1A1D24" BorderBrush="#262B36" BorderThickness="0,1,0,0" Padding="10,4">
             <DockPanel VerticalAlignment="Center">
                 <TextBlock x:Name="RightStatusText" DockPanel.Dock="Right" Text="mRemoteNG XML 2.8 • AES-256-GCM" Foreground="#94A3B8" FontSize="11.5" />
                 <TextBlock x:Name="StatusText" Text="Ready" Foreground="#CBD5E1" FontSize="11.5" />

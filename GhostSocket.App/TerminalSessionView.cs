@@ -365,4 +365,15 @@ public sealed class TerminalSessionView : Grid, IDisposable
         _flushTimer.Stop();
         _transport.Dispose();
     }
+
+    public void SendRawText(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return;
+        try
+        {
+            _transport.SendText(text);
+        }
+        catch { }
+    }
 }

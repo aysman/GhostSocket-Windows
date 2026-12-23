@@ -882,9 +882,7 @@ public partial class MainWindow : FluentWindow
             }
         }
 
-        var targetControl = (_splitMode != SplitOrientationMode.None && _activePaneIndex == 2)
-            ? SessionsTabControl2
-            : SessionsTabControl;
+        var targetControl = ResolveTargetPaneForNode(node);
 
         var tabItem = new TabItem();
         var headerStack = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 3, 4, 3) };
@@ -1079,6 +1077,7 @@ public partial class MainWindow : FluentWindow
         tabMenu.Items.Add(closeMenuItem);
 
         var nodePanel = (node.Panel ?? "").Trim();
+        tabItem.Tag = nodePanel;
         if (!string.IsNullOrEmpty(nodePanel))
             tabItem.ToolTip = $"Panel: {nodePanel}";
         tabItem.ContextMenu = tabMenu;
@@ -1139,17 +1138,56 @@ public partial class MainWindow : FluentWindow
         SetSplitMode(mode);
     }
 
+    private System.Windows.Controls.TabControl ResolveTargetPaneForNode(MRNGNode node)
+    {
+        string panelName = (node.Panel ?? "").Trim();
+        if (!string.IsNullOrEmpty(panelName))
+        {
+            bool inPane1 = SessionsTabControl.Items.Cast<TabItem>()
+                .Any(t => string.Equals(t.Tag as string, panelName, StringComparison.OrdinalIgnoreCase));
+            if (inPane1)
+            {
+                _activePaneIndex = 1;
+                return SessionsTabControl;
+            }
+
+            bool inPane2 = SessionsTabControl2.Items.Cast<TabItem>()
+                .Any(t => string.Equals(t.Tag as string, panelName, StringComparison.OrdinalIgnoreCase));
+            if (inPane2)
+            {
+                if (_splitMode == SplitOrientationMode.None)
+                    SetSplitMode(SplitOrientationMode.Vertical);
+                _activePaneIndex = 2;
+                return SessionsTabControl2;
+            }
+
+
+        }
+
+        return (_splitMode != SplitOrientationMode.None && _activePaneIndex == 2)
+            ? SessionsTabControl2
+            : SessionsTabControl;
+    }
+
     private void MoveTabBetweenPanes(TabItem tab)
     {
         var currentOwner = ItemsControl.ItemsControlFromItemContainer(tab) as System.Windows.Controls.TabControl;
         if (currentOwner == SessionsTabControl)
         {
+            if (SessionsTabControl.Items.Count <= 1 && _splitMode == SplitOrientationMode.None)
+                return; // Nie ma drugiej karty do podzialu
+
             if (_splitMode == SplitOrientationMode.None)
                 SetSplitMode(SplitOrientationMode.Vertical);
+
             SessionsTabControl.Items.Remove(tab);
             SessionsTabControl2.Items.Add(tab);
             SessionsTabControl2.SelectedItem = tab;
             _activePaneIndex = 2;
+
+            // Nie zostawiaj pustego lewego panelu
+            if (SessionsTabControl.Items.Count == 0)
+                SetSplitMode(SplitOrientationMode.None);
         }
         else if (currentOwner == SessionsTabControl2)
         {
@@ -1658,5 +1696,79 @@ public partial class MainWindow : FluentWindow
     private async void CheckForUpdates_Click(object sender, RoutedEventArgs e)
     {
         await CheckForAppUpdatesAsync(showIfUpToDate: true);
+    }
+
+    private void ToggleMultiExec_Click(object sender, RoutedEventArgs e)
+    {
+        if (MultiExecBar.Visibility == Visibility.Visible)
+        {
+            MultiExecBar.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            MultiExecBar.Visibility = Visibility.Visible;
+            MultiExecInput.Focus();
+            MultiExecInput.SelectAll();
+        }
+    }
+
+    private void MultiExecInput_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            ExecuteMultiExec();
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            MultiExecBar.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void MultiExecSend_Click(object sender, RoutedEventArgs e)
+    {
+        ExecuteMultiExec();
+    }
+
+    private void ExecuteMultiExec()
+    {
+        string cmd = MultiExecInput.Text ?? "";
+        if (string.IsNullOrEmpty(cmd))
+            return;
+
+        string payload = (MultiExecAppendEnter.IsChecked == true) ? cmd + "\r" : cmd;
+        bool currentPaneOnly = MultiExecScopeCombo.SelectedIndex == 1;
+
+        var tabs = new System.Collections.Generic.List<TabItem>();
+        if (currentPaneOnly)
+        {
+            var activePane = (_splitMode != SplitOrientationMode.None && _activePaneIndex == 2)
+                ? SessionsTabControl2
+                : SessionsTabControl;
+            tabs.AddRange(activePane.Items.Cast<TabItem>());
+        }
+        else
+        {
+            tabs.AddRange(SessionsTabControl.Items.Cast<TabItem>());
+            tabs.AddRange(SessionsTabControl2.Items.Cast<TabItem>());
+        }
+
+        int sentCount = 0;
+        foreach (var tab in tabs)
+        {
+            if (tab.Content is TerminalSessionView termView)
+            {
+                termView.SendRawText(payload);
+                sentCount++;
+            }
+        }
+
+        StatusText.Text = sentCount > 0
+            ? $"MultiExec: wysłano polecenie do {sentCount} sesji SSH."
+            : "MultiExec: brak otwartych sesji SSH w wybranym zakresie.";
+
+        MultiExecInput.SelectAll();
+        MultiExecInput.Focus();
     }
 }
