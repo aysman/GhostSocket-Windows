@@ -18,9 +18,10 @@ using RichTextBox = System.Windows.Controls.RichTextBox;
 
 namespace GhostSocket.App.Controls;
 
-public sealed class TerminalSessionView : Grid, IDisposable
+public sealed partial class TerminalSessionView : Grid, IDisposable
 {
-    private static readonly Regex AnsiEscapeRegex = new(@"\x1B\[[0-9;?]*[ -/]*[@-~]|\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)|\x1B[@-Z\\-_]", RegexOptions.Compiled);
+    [GeneratedRegex(@"\x1B\[[0-9;?]*[ -/]*[@-~]|\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)|\x1B[@-Z\\-_]")]
+    private static partial Regex AnsiEscapeRegex();
 
     private static readonly Brush BgBrush = new SolidColorBrush(Color.FromRgb(16, 19, 26));
     private static readonly Brush DefaultFg = new SolidColorBrush(Color.FromRgb(226, 232, 240));
@@ -151,7 +152,7 @@ public sealed class TerminalSessionView : Grid, IDisposable
             _pendingInput.Clear();
         }
 
-        string clean = AnsiEscapeRegex.Replace(chunk, "");
+        string clean = AnsiEscapeRegex().Replace(chunk, "");
         ProcessText(clean);
         TrimBufferIfNeeded();
         _terminalBox.ScrollToEnd();

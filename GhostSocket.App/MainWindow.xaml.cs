@@ -34,9 +34,7 @@ public partial class MainWindow : FluentWindow
     public MainWindow()
     {
         var savedLang = AppSettingsWindow.ResolveLanguageFromTag(GhostSocket.App.Services.AppSettingsStore.Current.InterfaceLanguage);
-        var setLangInit = typeof(L10n).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
-            .FirstOrDefault(m => m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == typeof(AppLanguage));
-        setLangInit?.Invoke(null, new object[] { savedLang });
+        L10n.SetLanguage(savedLang);
         InitializeComponent();
             AddHandler(FrameworkElement.RequestBringIntoViewEvent, new RequestBringIntoViewEventHandler((_, e) =>
             {

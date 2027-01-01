@@ -271,7 +271,10 @@ public sealed class VaultStore
         byte[] envelopeJson = JsonSerializer.SerializeToUtf8Bytes(envelope);
         // Ochrona na poziomie użytkownika Windows (DPAPI CurrentUser)
         byte[] protectedBytes = ProtectedData.Protect(envelopeJson, null, DataProtectionScope.CurrentUser);
-        File.WriteAllBytes(_vaultFilePath, protectedBytes);
+        // Atomic write: write to a temp file in the same directory, then replace the target.
+        var tempPath = _vaultFilePath + ".tmp";
+        File.WriteAllBytes(tempPath, protectedBytes);
+        File.Move(tempPath, _vaultFilePath, overwrite: true);
     }
 
     private VaultEnvelope? ReadEnvelope()

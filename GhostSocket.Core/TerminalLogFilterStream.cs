@@ -13,25 +13,21 @@ namespace GhostSocket.Core;
 /// and lines immediately following detected password prompts.
 /// Note: redaction is heuristic.
 /// </summary>
-public sealed class TerminalLogFilterStream : Stream
+public sealed partial class TerminalLogFilterStream : Stream
 {
     private const int MaxLineBufferChars = 65_536;
 
-    private static readonly Regex SecretKvRegex = new(
-        @"(?i)\b(password|passwd|secret|token|api_key|apikey|passphrase)\s*([=:])\s*([^\s;&'""]+)",
-        RegexOptions.Compiled);
+    [GeneratedRegex(@"\b(password|passwd|secret|token|api_key|apikey|passphrase)\s*([=:])\s*([^\s;&'""]+)", RegexOptions.IgnoreCase)]
+    private static partial Regex SecretKvRegex();
 
-    private static readonly Regex AuthHeaderRegex = new(
-        @"(?i)(authorization\s*:\s*(?:bearer|basic)\s+)([^\s\r\n]+)",
-        RegexOptions.Compiled);
+    [GeneratedRegex(@"(authorization\s*:\s*(?:bearer|basic)\s+)([^\s\r\n]+)", RegexOptions.IgnoreCase)]
+    private static partial Regex AuthHeaderRegex();
 
-    private static readonly Regex AnsiEscapeRegex = new(
-        @"\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1B]*(?:\x07|\x1B\\))",
-        RegexOptions.Compiled);
+    [GeneratedRegex(@"\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1B]*(?:\x07|\x1B\\))")]
+    private static partial Regex AnsiEscapeRegex();
 
-    private static readonly Regex PasswordPromptRegex = new(
-        @"(?i)(password|passphrase|enter pin|verification code)\s*:\s*$",
-        RegexOptions.Compiled);
+    [GeneratedRegex(@"(password|passphrase|enter pin|verification code)\s*:\s*$", RegexOptions.IgnoreCase)]
+    private static partial Regex PasswordPromptRegex();
 
     private readonly Stream _inner;
     private readonly bool _leaveOpen;
@@ -131,8 +127,8 @@ public sealed class TerminalLogFilterStream : Stream
         if (_lineBuffer.Length > 0)
         {
             var pending = _lineBuffer.ToString();
-            var normalized = AnsiEscapeRegex.Replace(pending, string.Empty).Replace("\r", string.Empty);
-            if (PasswordPromptRegex.IsMatch(normalized))
+            var normalized = AnsiEscapeRegex().Replace(pending, string.Empty).Replace("\r", string.Empty);
+            if (PasswordPromptRegex().IsMatch(normalized))
             {
                 EmitRaw(pending);
                 _lineBuffer.Clear();
@@ -172,8 +168,8 @@ public sealed class TerminalLogFilterStream : Stream
         }
         else
         {
-            sanitized = SecretKvRegex.Replace(line, "$1$2[REDACTED]");
-            sanitized = AuthHeaderRegex.Replace(sanitized, "$1[REDACTED]");
+            sanitized = SecretKvRegex().Replace(line, "$1$2[REDACTED]");
+            sanitized = AuthHeaderRegex().Replace(sanitized, "$1[REDACTED]");
         }
 
         EmitRaw(sanitized);

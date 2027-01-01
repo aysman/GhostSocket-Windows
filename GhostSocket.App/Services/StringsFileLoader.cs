@@ -6,20 +6,18 @@ using System.Text.RegularExpressions;
 
 namespace GhostSocket.App.Services;
 
-public static class StringsFileLoader
+public static partial class StringsFileLoader
 {
     public static readonly string[] SupportedLanguageCodes =
     [
         "en", "pl", "fr", "pt-BR", "ro", "tr"
     ];
 
-    private static readonly Regex EntryRegex = new(
-        "\"((?:\\\\.|[^\"\\\\])*)\"\\s*=\\s*\"((?:\\\\.|[^\"\\\\])*)\"\\s*;",
-        RegexOptions.Compiled);
+    [GeneratedRegex("\"((?:\\\\.|[^\"\\\\])*)\"\\s*=\\s*\"((?:\\\\.|[^\"\\\\])*)\"\\s*;")]
+    private static partial Regex EntryRegex();
 
-    private static readonly Regex BlockCommentRegex = new(
-        @"/\*[\s\S]*?\*/",
-        RegexOptions.Compiled);
+    [GeneratedRegex(@"/\*[\s\S]*?\*/")]
+    private static partial Regex BlockCommentRegex();
 
     public static string GetLanguageCode(AppLanguage language) => language switch
     {
@@ -61,8 +59,8 @@ public static class StringsFileLoader
         var dict = new Dictionary<string, string>(StringComparer.Ordinal);
         if (string.IsNullOrEmpty(content)) return dict;
 
-        var withoutComments = BlockCommentRegex.Replace(content, string.Empty);
-        foreach (Match match in EntryRegex.Matches(withoutComments))
+        var withoutComments = BlockCommentRegex().Replace(content, string.Empty);
+        foreach (Match match in EntryRegex().Matches(withoutComments))
         {
             var key = Unescape(match.Groups[1].Value);
             var value = Unescape(match.Groups[2].Value);

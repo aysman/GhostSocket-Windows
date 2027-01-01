@@ -429,9 +429,7 @@ public partial class AppSettingsWindow : FluentWindow
 
         AppLanguage resolvedLang = ResolveLanguageFromTag(langTag);
 
-        var setLangMethod = typeof(L10n).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
-            .FirstOrDefault(m => m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == typeof(AppLanguage));
-        setLangMethod?.Invoke(null, new object[] { resolvedLang });
+        L10n.SetLanguage(resolvedLang);
 
         LanguageChanged = !string.Equals(prevLang, resolvedLang.ToString(), StringComparison.OrdinalIgnoreCase);
 
