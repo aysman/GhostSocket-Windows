@@ -3,10 +3,15 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         Title="Credential Vault"
+        Width="820" Height="520"
         MinWidth="640" MinHeight="420"
+        ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner"
         ExtendsContentIntoTitleBar="True"
         WindowBackdropType="Mica">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="32" ResizeBorderThickness="6" CornerRadius="8" GlassFrameThickness="-1" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -36,7 +41,8 @@
             <TextBlock Text="Credential Vault is Locked" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,0,0,8" />
             <TextBlock Text="Enter your master password to decrypt stored credentials:" Opacity="0.75" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,12" />
             <ui:PasswordBox x:Name="UnlockPassBox" Margin="0,0,0,10" />
-            <ui:Button Content="Unlock Vault" Appearance="Primary" HorizontalAlignment="Stretch" Click="DoUnlock_Click" />
+            <ui:Button Content="Unlock Vault" Appearance="Primary" HorizontalAlignment="Stretch" Click="DoUnlock_Click" Margin="0,0,0,8" />
+            <ui:Button x:Name="WindowsHelloUnlockBtn" Content="Unlock with Windows Hello" Appearance="Secondary" HorizontalAlignment="Stretch" Click="WindowsHelloUnlock_Click" />
         </StackPanel>
 
         <!-- Main Split View -->

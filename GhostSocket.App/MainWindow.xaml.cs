@@ -956,6 +956,16 @@ public partial class MainWindow : FluentWindow
             cleanupAction?.Invoke();
             var ownerTabControl = ItemsControl.ItemsControlFromItemContainer(tabItem) as System.Windows.Controls.TabControl ?? targetControl;
             ownerTabControl.Items.Remove(tabItem);
+            if (ownerTabControl.Items.Count > 0 && ownerTabControl.SelectedIndex < 0)
+            {
+                ownerTabControl.SelectedIndex = 0;
+            }
+            else if (ownerTabControl.Items.Count == 0)
+            {
+                // When the last tab in a group is closed, make sure the active fallback TabControl selects a tab.
+                if (targetControl.Items.Count > 0 && targetControl.SelectedIndex < 0)
+                    targetControl.SelectedIndex = 0;
+            }
             _activeNodeIds.Remove(node.Id);
             UpdateTreeConnectedBadges();
             RefreshPanelTabBar();

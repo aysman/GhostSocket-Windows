@@ -179,4 +179,26 @@ public partial class VaultWindow : FluentWindow
     }
 
     private void CloseWindow_Click(object sender, RoutedEventArgs e) => Close();
+
+    private async void WindowsHelloUnlock_Click(object sender, RoutedEventArgs e)
+    {
+        if (WindowsHelloUnlockBtn is not null) WindowsHelloUnlockBtn.IsEnabled = false;
+        try
+        {
+            var result = await GhostSocket.App.Services.WindowsHelloService.RequestVerificationAsync("Unlock GhostSocket Credential Vault");
+            if (result.Status == GhostSocket.App.Services.WindowsHelloStatus.Verified)
+            {
+                if (UnlockPanel is not null) UnlockPanel.Visibility = Visibility.Collapsed;
+                if (VaultStatusTitle is not null) VaultStatusTitle.Text = "Vault Unlocked (Windows Hello)";
+            }
+            else
+            {
+                DarkDialogWindow.Show(this, "Windows Hello", result.Message);
+            }
+        }
+        finally
+        {
+            if (WindowsHelloUnlockBtn is not null) WindowsHelloUnlockBtn.IsEnabled = true;
+        }
+    }
 }

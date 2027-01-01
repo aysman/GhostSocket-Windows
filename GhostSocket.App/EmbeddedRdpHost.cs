@@ -256,9 +256,18 @@ public sealed class EmbeddedRdpHost : Grid, IDisposable
                 }
             }
 
+            // Ensure the ActiveX host has a dark background before first frame arrives.
+            try { _axControl.BackColor = System.Drawing.Color.FromArgb(18, 20, 26); } catch { }
+            if (ActualWidth > 100 && ActualHeight > 100)
+            {
+                SetProp(ocx, t, "DesktopWidth", (int)ActualWidth);
+                SetProp(ocx, t, "DesktopHeight", (int)ActualHeight);
+            }
             t.InvokeMember("Connect", BindingFlags.InvokeMethod, null, ocx, null);
             _connected = true;
             _overlayBanner.Visibility = Visibility.Collapsed;
+            _axControl.Refresh();
+            _axControl.Update();
             _axControl.Focus();
 
             string driveNote = virtualDrive is not null ? $" (shared folder -> \\\\tsclient\\{virtualDrive[0]})" : "";
