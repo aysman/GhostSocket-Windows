@@ -82,69 +82,64 @@
 
         <!-- Unified Toolbar -->
         <Border Grid.Row="2" Background="#1D2028" BorderBrush="#2A303D" BorderThickness="0,0,0,1" Padding="10,6">
-            
-                <WrapPanel x:Name="ToolbarDock" Orientation="Horizontal" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal"  VerticalAlignment="Center">
-                    <StackPanel Margin="0,0,14,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="ActiveFileTitle" Text="confCons.xml" FontSize="12" FontWeight="SemiBold" Foreground="#F1F5F9" HorizontalAlignment="Right" />
-                        <TextBlock x:Name="ActiveFilePathSub" Text="Unsaved file" FontSize="10.5" Foreground="#94A3B8" HorizontalAlignment="Right" MaxWidth="190" TextTrimming="CharacterEllipsis" />
+            <WrapPanel x:Name="ToolbarDock" Orientation="Horizontal" VerticalAlignment="Center">
+                <ui:Button ToolTip="Toggle connections sidebar" Content="◫" Padding="9,5" Margin="0,2,8,2" Click="ToggleSidebar_Click" />
+
+                <Border Background="#262A34" CornerRadius="7" Padding="3" Margin="0,2,8,2">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:Button x:Name="ToolbarNewConnBtn" Content="+ Connection ▾" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="9,4" Click="NewConnectionMenu_Click" ToolTip="New Connection">
+                            <ui:Button.ContextMenu>
+                                <ContextMenu x:Name="NewConnectionProtocolMenu">
+                                    <MenuItem Header="RDP" Tag="RDP" Click="NewConnectionProtocol_Click" />
+                                    <MenuItem Header="SSH2" Tag="SSH2" Click="NewConnectionProtocol_Click" />
+                                    <MenuItem Header="Telnet" Tag="Telnet" Click="NewConnectionProtocol_Click" />
+                                    <MenuItem Header="HTTP" Tag="HTTP" Click="NewConnectionProtocol_Click" />
+                                    <MenuItem Header="HTTPS" Tag="HTTPS" Click="NewConnectionProtocol_Click" />
+                                    <MenuItem Header="External App (IntApp)" Tag="IntApp" Click="NewConnectionProtocol_Click" />
+                                </ContextMenu>
+                            </ui:Button.ContextMenu>
+                        </ui:Button>
+                        <ui:Button x:Name="ToolbarNewFolderBtn" Content="+ Folder" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="9,4" Click="NewFolder_Click" />
+                        <ui:Button x:Name="ToolbarSessionLogBtn" Content="📄 Session Log ▾" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="9,4" Click="SessionLogMenu_Click" ToolTip="Record Session Log">
+                            <ui:Button.ContextMenu>
+                                <ContextMenu x:Name="SessionLogContextMenu">
+                                    <MenuItem x:Name="SessionLogToggleMenuItem" Header="Start Recording Log" Click="SessionLogToggle_Click" />
+                                    <Separator />
+                                    <MenuItem x:Name="SessionLogTimestampsMenuItem" Header="Timestamps" IsCheckable="True" Click="SessionLogOption_Click" />
+                                    <MenuItem x:Name="SessionLogMaskSecretsMenuItem" Header="Mask Secrets" IsCheckable="True" IsChecked="True" Click="SessionLogOption_Click" />
+                                    <Separator />
+                                    <MenuItem x:Name="SessionLogRevealMenuItem" Header="Reveal Log File in Explorer" Click="SessionLogReveal_Click" IsEnabled="False" />
+                                </ContextMenu>
+                            </ui:Button.ContextMenu>
+                        </ui:Button>
                     </StackPanel>
+                </Border>
 
-                    <ui:Button x:Name="MultiExecToggleBtn" Content="⌨ MultiExec" Appearance="Secondary" Margin="0,0,8,0" Click="ToggleMultiExec_Click" />
-                    <ui:Button x:Name="SplitViewBtn" Content="◫ Split View" Appearance="Secondary" Margin="0,0,8,0" Click="SplitView_Click" />
-                    <ui:Button x:Name="AppSettingsBtn" Content="⚙️ Ustawienia" Appearance="Secondary" Margin="0,0,8,0" Click="AppSettings_Click" />
-                    <ui:Button x:Name="ToolbarVaultBtn" Content="🔑 Credential Vault" Appearance="Secondary" Margin="0,0,8,0" Click="OpenVault_Click" />
-                    <ui:Button x:Name="ToolbarSaveBtn" Content="Save" Appearance="Primary" Click="SaveFile_Click" />
+                <Border Background="#262A34" CornerRadius="7" Padding="3" Margin="0,2,8,2">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:Button x:Name="ToolbarOpenBtn" Content="📂 Open" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="8,4" Click="OpenFile_Click" />
+                        <ui:Button x:Name="ToolbarImportBtn" Content="📥 Import" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="8,4" Click="ImportRoyalTS_Click" />
+                        <ui:Button Content="⤢" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="8,4" Click="ExpandAll_Click" />
+                        <ui:Button Content="⤡" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="8,4" Click="CollapseAll_Click" />
+                        <ui:Button Content="⇅" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="8,4" Click="SortTree_Click" />
+                        <ui:Button x:Name="ToolbarSettingsBtn" Content="⚙ Settings" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="8,4" Click="EditSelected_Click" />
+                    </StackPanel>
+                </Border>
+
+                <ui:Button x:Name="ToolbarConnectBtn" Content="▶ Connect" Appearance="Primary" Padding="12,5" Margin="0,2,14,2" Click="ConnectSelected_Click" />
+
+                <StackPanel Margin="0,2,14,2" VerticalAlignment="Center">
+                    <TextBlock x:Name="ActiveFileTitle" Text="confCons.xml" FontSize="12" FontWeight="SemiBold" Foreground="#F1F5F9" HorizontalAlignment="Left" />
+                    <TextBlock x:Name="ActiveFilePathSub" Text="Unsaved file" FontSize="10.5" Foreground="#94A3B8" HorizontalAlignment="Left" MaxWidth="190" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <ui:Button ToolTip="Toggle connections sidebar" Content="◫" Padding="9,5" Margin="0,0,8,0" Click="ToggleSidebar_Click" />
-
-                    <Border Background="#262A34" CornerRadius="7" Padding="3" Margin="0,0,8,0">
-                        <StackPanel Orientation="Horizontal">
-                            <ui:Button x:Name="ToolbarNewConnBtn" Content="+ Connection ▾" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="9,4" Click="NewConnectionMenu_Click" ToolTip="New Connection">
-                                <ui:Button.ContextMenu>
-                                    <ContextMenu x:Name="NewConnectionProtocolMenu">
-                                        <MenuItem Header="RDP" Tag="RDP" Click="NewConnectionProtocol_Click" />
-                                        <MenuItem Header="SSH2" Tag="SSH2" Click="NewConnectionProtocol_Click" />
-                                        <MenuItem Header="Telnet" Tag="Telnet" Click="NewConnectionProtocol_Click" />
-                                        <MenuItem Header="HTTP" Tag="HTTP" Click="NewConnectionProtocol_Click" />
-                                        <MenuItem Header="HTTPS" Tag="HTTPS" Click="NewConnectionProtocol_Click" />
-                                        <MenuItem Header="External App (IntApp)" Tag="IntApp" Click="NewConnectionProtocol_Click" />
-                                    </ContextMenu>
-                                </ui:Button.ContextMenu>
-                            </ui:Button>
-                            <ui:Button x:Name="ToolbarNewFolderBtn" Content="+ Folder" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="9,4" Click="NewFolder_Click" />
-                            <ui:Button x:Name="ToolbarSessionLogBtn" Content="📄 Session Log ▾" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="9,4" Click="SessionLogMenu_Click" ToolTip="Record Session Log">
-                                <ui:Button.ContextMenu>
-                                    <ContextMenu x:Name="SessionLogContextMenu">
-                                        <MenuItem x:Name="SessionLogToggleMenuItem" Header="Start Recording Log" Click="SessionLogToggle_Click" />
-                                        <Separator />
-                                        <MenuItem x:Name="SessionLogTimestampsMenuItem" Header="Timestamps" IsCheckable="True" Click="SessionLogOption_Click" />
-                                        <MenuItem x:Name="SessionLogMaskSecretsMenuItem" Header="Mask Secrets" IsCheckable="True" IsChecked="True" Click="SessionLogOption_Click" />
-                                        <Separator />
-                                        <MenuItem x:Name="SessionLogRevealMenuItem" Header="Reveal Log File in Explorer" Click="SessionLogReveal_Click" IsEnabled="False" />
-                                    </ContextMenu>
-                                </ui:Button.ContextMenu>
-                            </ui:Button>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Background="#262A34" CornerRadius="7" Padding="3" Margin="0,0,8,0">
-                        <StackPanel Orientation="Horizontal">
-                            <ui:Button x:Name="ToolbarOpenBtn" Content="📂 Open" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="8,4" Click="OpenFile_Click" />
-                            <ui:Button x:Name="ToolbarImportBtn" Content="📥 Import" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="8,4" Click="ImportRoyalTS_Click" />
-                            <ui:Button Content="⤢" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="8,4" Click="ExpandAll_Click" />
-                            <ui:Button Content="⤡" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="8,4" Click="CollapseAll_Click" />
-                            <ui:Button Content="⇅" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="8,4" Click="SortTree_Click" />
-                            <ui:Button x:Name="ToolbarSettingsBtn" Content="⚙ Settings" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}" Padding="8,4" Click="EditSelected_Click" />
-                        </StackPanel>
-                    </Border>
-
-                    <ui:Button x:Name="ToolbarConnectBtn" Content="▶ Connect" Appearance="Primary" Padding="12,5" Click="ConnectSelected_Click" />
-                </StackPanel>
-            </WrapPanel></Border>
-
+                <ui:Button x:Name="MultiExecToggleBtn" Content="⌨ MultiExec" Appearance="Secondary" Margin="0,2,8,2" Click="ToggleMultiExec_Click" />
+                <ui:Button x:Name="SplitViewBtn" Content="◫ Split View" Appearance="Secondary" Margin="0,2,8,2" Click="SplitView_Click" />
+                <ui:Button x:Name="AppSettingsBtn" Content="⚙️ Ustawienia" Appearance="Secondary" Margin="0,2,8,2" Click="AppSettings_Click" />
+                <ui:Button x:Name="ToolbarVaultBtn" Content="🔑 Credential Vault" Appearance="Secondary" Margin="0,2,8,2" Click="OpenVault_Click" />
+                <ui:Button x:Name="ToolbarSaveBtn" Content="Save" Appearance="Primary" Margin="0,2,0,2" Click="SaveFile_Click" />
+            </WrapPanel>
+        </Border>
         <!-- Main Split Area -->
         <Grid Grid.Row="3">
             <Grid.ColumnDefinitions>

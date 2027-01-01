@@ -54,7 +54,6 @@ public struct RdpCoreAbiInfo
     public uint StructSize;
     public uint AbiVersion;
     public uint StatsV1StructSize;
-    public uint CallbacksStructSize;
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 8, CharSet = CharSet.Ansi)]
@@ -140,7 +139,7 @@ public static class NativeLibraryDiagnostics
     ];
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate bool GetAbiInfoDelegate(ref RdpCoreAbiInfo info);
+    private delegate int GetAbiInfoDelegate(ref RdpCoreAbiInfo info);
 
     public static NativeDiagnosticReport ProbeRdpCore(string? directory = null)
     {
@@ -180,9 +179,9 @@ public static class NativeLibraryDiagnostics
 
             var getAbi = Marshal.GetDelegateForFunctionPointer<GetAbiInfoDelegate>(abiExport);
             var info = new RdpCoreAbiInfo { StructSize = (uint)Marshal.SizeOf<RdpCoreAbiInfo>() };
-            if (!getAbi(ref info))
+            if (getAbi(ref info) != 0)
             {
-                errors.Add("rdpcore_get_abi_info returned false.");
+                errors.Add("rdpcore_get_abi_info returned non-zero error code.");
                 return new NativeDiagnosticReport(missing.Count == 0, true, false, null, null, managedStatsSize, searchDir, missing, errors);
             }
 

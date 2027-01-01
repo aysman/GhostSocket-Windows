@@ -40,8 +40,13 @@ public sealed class RdpCertificateRecord
 
     public string Key => FormatEndpointKey(Host, Port);
 
-    public static string FormatEndpointKey(string host, int port) =>
-        $"{host.Trim().ToLowerInvariant()}:{port}";
+    public static string FormatEndpointKey(string host, int port)
+    {
+        var normalized = host.Trim().ToLowerInvariant();
+        return normalized.Contains(':') && !normalized.StartsWith('[')
+            ? $"[{normalized}]:{port}"
+            : $"{normalized}:{port}";
+    }
 }
 
 public sealed record RdpCertificateCheckResult(
@@ -240,6 +245,10 @@ public sealed class RdpCertificateStore
 
     private void Save()
     {
+        // Fail-closed: never overwrite a corrupted store until explicitly reset or repaired.
+        if (LastLoadError is not null)
+            throw new InvalidOperationException($"Refusing to overwrite certificate store while load error is active: {LastLoadError}");
+
         var dir = Path.GetDirectoryName(_filePath);
         if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
 

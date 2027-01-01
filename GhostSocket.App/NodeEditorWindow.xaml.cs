@@ -526,18 +526,18 @@ public partial class NodeEditorWindow : FluentWindow
         if (IconCombo is null || InheritIconCheck is null) return;
         bool inherit = InheritIconCheck.IsChecked == true;
         IconCombo.IsEnabled = !inherit;
-        if (inherit)
+        // Preview icon change without mutating _node before Save is clicked.
+        if (inherit && _node.Parent is not null)
         {
-            _node.Attributes["InheritIcon"] = "true";
-            HeaderIcon.Source = NodeIconCatalog.ResolveImage(_node);
+            HeaderIcon.Source = NodeIconCatalog.ResolveImage(_node.Parent);
+        }
+        else if (!inherit && IconCombo.SelectedItem is NodeIconOption opt && !string.IsNullOrWhiteSpace(opt.Key))
+        {
+            HeaderIcon.Source = opt.Icon;
         }
         else
         {
-            _node.Attributes["InheritIcon"] = "false";
-            if (IconCombo.SelectedItem is NodeIconOption opt && !string.IsNullOrWhiteSpace(opt.Key))
-                HeaderIcon.Source = opt.Icon;
-            else
-                HeaderIcon.Source = NodeIconCatalog.ResolveImage(_node);
+            HeaderIcon.Source = NodeIconCatalog.ResolveImage(_node);
         }
     }
     private void Save_Click(object sender, RoutedEventArgs e)
@@ -601,9 +601,20 @@ public partial class NodeEditorWindow : FluentWindow
                 _node.SetAttribute("Username", UserBox.Text.Trim());
                 _node.SetAttribute("Domain", DomainBox.Text.Trim());
                 string plainPass = PassBox.Password;
-                _node.SetAttribute("Password", string.IsNullOrEmpty(plainPass)
-                    ? ""
-                    : (MRNGCrypto.Encrypt(plainPass, _xmlPassword, _kdfIterations) ?? ""));
+                if (string.IsNullOrEmpty(plainPass))
+                {
+                    _node.SetAttribute("Password", "");
+                }
+                else
+                {
+                    string? encrypted = MRNGCrypto.Encrypt(plainPass, _xmlPassword, _kdfIterations);
+                    if (encrypted is null)
+                    {
+                        DarkDialogWindow.Show(this, "Encryption Error", "Could not encrypt password. Existing password was not overwritten.");
+                        return;
+                    }
+                    _node.SetAttribute("Password", encrypted);
+                }
             }
             else
             {
@@ -615,30 +626,52 @@ public partial class NodeEditorWindow : FluentWindow
         }
 
         bool oobEnabled = OobSection.Visibility == Visibility.Visible && OobConsoleCheck.IsChecked == true;
-        _node.SetAttribute("OOBConsoleMode", oobEnabled ? "true" : "false");
+        _node.SetAttribute("NXTOOBEnabled", oobEnabled ? "true" : "false");
         _node.SetAttribute("InheritOOBConsoleMode", InheritOobCheck.IsChecked == true ? "true" : "false");
         if (oobEnabled)
         {
             if (OobVaultCombo.SelectedItem is CredSourceChoice oobVc && oobVc.VaultId.HasValue)
             {
-                _node.SetAttribute("OOBCredentialId", oobVc.VaultId.Value.ToString("D").ToLowerInvariant());
-                _node.SetAttribute("OOBUsername", "");
-                _node.SetAttribute("OOBPassword", "");
+                _node.SetAttribute("NXTOOBCredentialId", oobVc.VaultId.Value.ToString("D").ToLowerInvariant());
+                _node.SetAttribute("NXTOOBUsername", "");
+                _node.SetAttribute("NXTOOBPassword", "");
             }
             else
             {
-                _node.SetAttribute("OOBCredentialId", "");
-                _node.SetAttribute("OOBUsername", OobUserBox.Text.Trim());
+                _node.SetAttribute("NXTOOBCredentialId", "");
+                _node.SetAttribute("NXTOOBUsername", OobUserBox.Text.Trim());
                 string oobPlain = OobPassBox.Password;
-                _node.SetAttribute("OOBPassword", string.IsNullOrEmpty(oobPlain)
-                    ? ""
-                    : (MRNGCrypto.Encrypt(oobPlain, _xmlPassword, _kdfIterations) ?? ""));
+                if (string.IsNullOrEmpty(oobPlain))
+                {
+                    _node.SetAttribute("NXTOOBPassword", "");
+                }
+                else
+                {
+                    string? encOob = MRNGCrypto.Encrypt(oobPlain, _xmlPassword, _kdfIterations);
+                    if (encOob is null)
+                    {
+                        DarkDialogWindow.Show(this, "Encryption Error", "Could not encrypt OOB password. Existing password was not overwritten.");
+                        return;
+                    }
+                    _node.SetAttribute("NXTOOBPassword", encOob);
+                }
             }
 
             string oobEnablePlain = OobEnableBox.Password;
-            _node.SetAttribute("OOBEnablePassword", string.IsNullOrEmpty(oobEnablePlain)
-                ? ""
-                : (MRNGCrypto.Encrypt(oobEnablePlain, _xmlPassword, _kdfIterations) ?? ""));
+            if (string.IsNullOrEmpty(oobEnablePlain))
+            {
+                _node.SetAttribute("OOBEnablePassword", "");
+            }
+            else
+            {
+                string? encEnable = MRNGCrypto.Encrypt(oobEnablePlain, _xmlPassword, _kdfIterations);
+                if (encEnable is null)
+                {
+                    DarkDialogWindow.Show(this, "Encryption Error", "Could not encrypt OOB enable password. Existing password was not overwritten.");
+                    return;
+                }
+                _node.SetAttribute("OOBEnablePassword", encEnable);
+            }
         }
 
         string gwUsage = (GatewayUsageCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Never";
@@ -648,7 +681,7 @@ public partial class NodeEditorWindow : FluentWindow
 
         string authText = (AuthLevelCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "WarnOnFailedAuth";
         string authCode = authText.Split(' ')[0];
-        _node.SetAttribute("AuthenticationLevel", authCode);
+        _node.SetAttribute("RDPAuthenticationLevel", authCode);
 
         _node.SetAttribute("AutomaticResize", AutoResizeCheck.IsChecked == true ? "true" : "false");
         _node.SetAttribute("RedirectDiskDrives", RedirectDrivesCheck.IsChecked == true ? "true" : "false");

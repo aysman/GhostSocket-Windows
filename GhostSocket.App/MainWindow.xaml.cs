@@ -309,11 +309,39 @@ public partial class MainWindow : FluentWindow
             return;
         }
 
-        string expanded = MacroExpander.SubstituteMacros(commandTemplate, node);
+                string expanded = MacroExpander.SubstituteMacros(commandTemplate, node).Trim();
+        if (string.IsNullOrWhiteSpace(expanded)) return;
+
+        // Block shell metacharacters to prevent command injection when launching external tools.
+        if (expanded.IndexOfAny(new[] { '&', '|', ';', '`', '$', '^', '<', '>', '\r', '\n' }) >= 0)
+        {
+            DarkDialogWindow.Show(
+                this,
+                "Blocked Command",
+                "The expanded external tool command contains unsafe shell metacharacters and was blocked.");
+            return;
+        }
+
+        string exe;
+        string args;
+        if (expanded.StartsWith('"'))
+        {
+            int endQuote = expanded.IndexOf('"', 1);
+            if (endQuote <= 1) return;
+            exe = expanded.Substring(1, endQuote - 1);
+            args = expanded.Substring(endQuote + 1).TrimStart();
+        }
+        else
+        {
+            int firstSpace = expanded.IndexOf(' ');
+            exe = firstSpace < 0 ? expanded : expanded.Substring(0, firstSpace);
+            args = firstSpace < 0 ? string.Empty : expanded.Substring(firstSpace + 1).TrimStart();
+        }
+
         var psi = new ProcessStartInfo
         {
-            FileName = "cmd.exe",
-            Arguments = $"/c start \"\" cmd /k {expanded}",
+            FileName = exe,
+            Arguments = args,
             UseShellExecute = false
         };
         psi.Environment.Clear();
@@ -493,25 +521,29 @@ public partial class MainWindow : FluentWindow
             System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\WinSCP\WinSCP.exe")
         ];
 
-        string? winScp = winScpCandidates.FirstOrDefault(System.IO.File.Exists);
-        if (winScp is not null)
+        string safeHost = node.Hostname.Trim();
+        if (safeHost.StartsWith('-') || safeHost.IndexOfAny(new[] { ' ', '&', '|', ';', '`', '$', '^', '"', '\r', '\n', (char)39 }) >= 0)
         {
-            string url = $"sftp://{userPrefix}{node.Hostname}:{port}/";
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = winScp,
-                Arguments = $"\"{url}\"",
-                UseShellExecute = true
-            });
+            DarkDialogWindow.Show(this, "Invalid Host", "Hostname contains unsafe characters.");
             return;
         }
 
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        string? winScp = winScpCandidates.FirstOrDefault(System.IO.File.Exists);
+        if (winScp is not null)
         {
-            FileName = "cmd.exe",
-            Arguments = $"/k sftp -P {port} {userPrefix}{node.Hostname}",
-            UseShellExecute = true
-        });
+            string url = $"sftp://{userPrefix}{safeHost}:{port}/";
+            var winScpPsi = new System.Diagnostics.ProcessStartInfo(winScp) { UseShellExecute = false };
+            winScpPsi.ArgumentList.Add(url);
+            System.Diagnostics.Process.Start(winScpPsi);
+            return;
+        }
+
+        var sftpPsi = new System.Diagnostics.ProcessStartInfo("sftp") { UseShellExecute = false };
+        sftpPsi.ArgumentList.Add("-P");
+        sftpPsi.ArgumentList.Add(port.ToString());
+        sftpPsi.ArgumentList.Add("--");
+        sftpPsi.ArgumentList.Add($"{userPrefix}{safeHost}");
+        System.Diagnostics.Process.Start(sftpPsi);
     }
 
     private void LaunchExternalCli(MRNGNode node, string tool)
@@ -521,12 +553,19 @@ public partial class MainWindow : FluentWindow
         string userPrefix = string.IsNullOrWhiteSpace(user) ? "" : $"{user}@";
         int port = GetNodePort(node);
 
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        string safeHost = node.Hostname.Trim();
+        if (safeHost.StartsWith('-') || safeHost.IndexOfAny(new[] { ' ', '&', '|', ';', '`', '$', '^', '"', '\r', '\n', (char)39 }) >= 0)
         {
-            FileName = "cmd.exe",
-            Arguments = $"/k {tool} -p {port} {userPrefix}{node.Hostname}",
-            UseShellExecute = true
-        });
+            DarkDialogWindow.Show(this, "Invalid Host", "Hostname contains unsafe characters.");
+            return;
+        }
+
+        var cliPsi = new System.Diagnostics.ProcessStartInfo(tool) { UseShellExecute = false };
+        cliPsi.ArgumentList.Add("-p");
+        cliPsi.ArgumentList.Add(port.ToString());
+        cliPsi.ArgumentList.Add("--");
+        cliPsi.ArgumentList.Add($"{userPrefix}{safeHost}");
+        System.Diagnostics.Process.Start(cliPsi);
     }
 
     private static void LaunchExternalDiagnostic(MRNGNode node, string command)
@@ -1810,11 +1849,10 @@ public partial class MainWindow : FluentWindow
             if (!b.Owner.Items.Contains(b.Tab))
                 b.Owner.Items.Add(b.Tab);
         }
+        var restoredViews = _multiExecBindings.Select(x => x.View).Where(v => v != null).Distinct().ToList();
         _multiExecBindings.Clear();
         MultiExecGridHost.Children.Clear();
         _isMultiExecActive = false;
-
-                var restoredViews = _multiExecBindings.Select(x => x.View).Where(v => v != null).Distinct().ToList();
         foreach (var v in restoredViews) v.ResetAfterMultiExec();
         MultiExecHost.Visibility = Visibility.Collapsed;
         RestoreTerminalsAfterMultiExec(restoredViews);
@@ -2197,7 +2235,20 @@ public partial class MainWindow : FluentWindow
     private void SessionLogToggle_Click(object sender, RoutedEventArgs e)
     {
         _sessionLogActive = !_sessionLogActive;
-        StatusText.Text = _sessionLogActive ? "Session Log: recording started" : "Session Log: stopped";
+        if (_sessionLogActive)
+        {
+            var logsDir = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "GhostSocket",
+                "Logs");
+            System.IO.Directory.CreateDirectory(logsDir);
+            _sessionLogActivePath = System.IO.Path.Combine(logsDir, $"session_{DateTime.Now:yyyyMMdd_HHmmss}.log");
+            StatusText.Text = $"Session Log: recording to {System.IO.Path.GetFileName(_sessionLogActivePath)}";
+        }
+        else
+        {
+            StatusText.Text = "Session Log: stopped";
+        }
     }
 
     private void SessionLogOption_Click(object sender, RoutedEventArgs e) { }
@@ -2205,7 +2256,11 @@ public partial class MainWindow : FluentWindow
     private void SessionLogReveal_Click(object sender, RoutedEventArgs e)
     {
         if (!string.IsNullOrEmpty(_sessionLogActivePath) && System.IO.File.Exists(_sessionLogActivePath))
-            System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{_sessionLogActivePath}\"");
+            {
+            var psi = new System.Diagnostics.ProcessStartInfo("explorer.exe") { UseShellExecute = true };
+            psi.ArgumentList.Add($"/select,{_sessionLogActivePath}");
+            System.Diagnostics.Process.Start(psi);
+        }
     }
 
     private void RestoreTerminalsAfterMultiExec(IEnumerable<TerminalSessionView>? sessions = null)

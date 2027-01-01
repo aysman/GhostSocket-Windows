@@ -107,7 +107,7 @@ public sealed class RdpCoreNative : IDisposable
                 throw new InvalidOperationException($"Niezgodna wersja ABI RDPCore: C={info.AbiVersion}, oczekiwana={ExpectedAbiVersion}.");
 
             DestroyDelegate? destroy = null;
-            if (NativeLibrary.TryGetExport(handle, "rdpcore_destroy", out var destroyPtr))
+            if (NativeLibrary.TryGetExport(handle, "rdpcore_free", out var destroyPtr))
             {
                 destroy = Marshal.GetDelegateForFunctionPointer<DestroyDelegate>(destroyPtr);
             }
