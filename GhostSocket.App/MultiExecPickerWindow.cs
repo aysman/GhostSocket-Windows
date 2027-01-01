@@ -56,8 +56,8 @@ public sealed class MultiExecPickerWindow : Window
         Width = 460;
         SizeToContent = SizeToContent.Height;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = new SolidColorBrush(Color.FromRgb(0x18, 0x1B, 0x22));
-        Foreground = new SolidColorBrush(Color.FromRgb(0xE2, 0xE8, 0xF0));
+        Background = ThemeBrushes.Rgb(0x18, 0x1B, 0x22);
+        Foreground = ThemeBrushes.Rgb(0xE2, 0xE8, 0xF0);
         ResizeMode = ResizeMode.NoResize;
 
         _items = eligible;
@@ -122,7 +122,7 @@ public sealed class MultiExecPickerWindow : Window
         var footer = new DockPanel { Margin = new Thickness(0, 16, 0, 0) };
         if (isActive)
         {
-            var exitBtn = new Button { Content = "Exit MultiExec", Padding = new Thickness(12, 6, 12, 6), Background = new SolidColorBrush(Color.FromRgb(0x7F, 0x1D, 0x1D)), Foreground = Brushes.White, BorderThickness = new Thickness(0) };
+            var exitBtn = new Button { Content = "Exit MultiExec", Padding = new Thickness(12, 6, 12, 6), Background = ThemeBrushes.Rgb(0x7F, 0x1D, 0x1D), Foreground = Brushes.White, BorderThickness = new Thickness(0) };
             exitBtn.Click += (_, _) => { RequestExit = true; DialogResult = false; Close(); };
             DockPanel.SetDock(exitBtn, Dock.Left);
             footer.Children.Add(exitBtn);
@@ -131,7 +131,7 @@ public sealed class MultiExecPickerWindow : Window
         var btnStack = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
         var cancelBtn = new Button { Content = "Cancel", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 8, 0) };
         cancelBtn.Click += (_, _) => { DialogResult = false; Close(); };
-        _startBtn = new Button { Content = "Start MultiExec", Padding = new Thickness(14, 6, 14, 6), Background = new SolidColorBrush(Color.FromRgb(0x25, 0x63, 0xEB)), Foreground = Brushes.White, BorderThickness = new Thickness(0) };
+        _startBtn = new Button { Content = "Start MultiExec", Padding = new Thickness(14, 6, 14, 6), Background = ThemeBrushes.Rgb(0x25, 0x63, 0xEB), Foreground = Brushes.White, BorderThickness = new Thickness(0) };
         _startBtn.Click += (_, _) =>
         {
             ResultSessions = _selected.ToList();
@@ -203,7 +203,7 @@ public sealed class MultiExecPickerWindow : Window
                 var combo = new System.Windows.Controls.ComboBox
                 {
                     SelectedIndex = slotIdx,
-                    Background = new SolidColorBrush(Color.FromRgb(0x26, 0x2A, 0x34)),
+                    Background = ThemeBrushes.Rgb(0x26, 0x2A, 0x34),
                     Foreground = Brushes.White
                 };
                 foreach (var s in _selected)
@@ -228,7 +228,7 @@ public sealed class MultiExecPickerWindow : Window
                 Content = new StackPanel { Children = { BuildLayoutIcon(opt, isSel), new TextBlock { Text = LabelFor(opt), HorizontalAlignment = System.Windows.HorizontalAlignment.Center, FontSize = 10, Margin = new Thickness(0, 2, 0, 0) } } },
                 Margin = new Thickness(0, 0, 8, 0),
                 Padding = new Thickness(12, 6, 12, 6),
-                Background = isSel ? new SolidColorBrush(Color.FromRgb(0x25, 0x63, 0xEB)) : new SolidColorBrush(Color.FromRgb(0x26, 0x2A, 0x34)),
+                Background = isSel ? ThemeBrushes.Rgb(0x25, 0x63, 0xEB) : ThemeBrushes.Rgb(0x26, 0x2A, 0x34),
                 Foreground = Brushes.White,
                 BorderThickness = new Thickness(0)
             };
@@ -241,11 +241,11 @@ public sealed class MultiExecPickerWindow : Window
     private static FrameworkElement BuildLayoutIcon(MultiExecLayout layout, bool isSelected)
     {
         var fill = isSelected
-            ? new SolidColorBrush(Color.FromArgb(0x66, 0x3B, 0x82, 0xF6))
-            : new SolidColorBrush(Color.FromArgb(0x40, 0x94, 0xA3, 0xB8));
+            ? ThemeBrushes.Argb(0x66, 0x3B, 0x82, 0xF6)
+            : ThemeBrushes.Argb(0x40, 0x94, 0xA3, 0xB8);
         var stroke = isSelected
-            ? new SolidColorBrush(Color.FromRgb(0x3B, 0x82, 0xF6))
-            : new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B));
+            ? ThemeBrushes.Rgb(0x3B, 0x82, 0xF6)
+            : ThemeBrushes.Rgb(0x64, 0x74, 0x8B);
 
         var g = new Grid { Width = 44, Height = 28 };
         void R(int rows) { for (int i = 0; i < rows; i++) g.RowDefinitions.Add(new RowDefinition()); }

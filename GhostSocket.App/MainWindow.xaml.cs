@@ -734,7 +734,7 @@ public partial class MainWindow : FluentWindow
         headerPanel.Children.Add(new TextBlock
         {
             Text = node.Name,
-            Foreground = new SolidColorBrush(Color.FromRgb(241, 245, 249)),
+            Foreground = ThemeBrushes.Rgb(241, 245, 249),
             FontWeight = node.IsContainer ? FontWeights.SemiBold : FontWeights.Normal
         });
 
@@ -743,7 +743,7 @@ public partial class MainWindow : FluentWindow
             headerPanel.Children.Add(new TextBlock
             {
                 Text = $"  ({node.Hostname})",
-                Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184)),
+                Foreground = ThemeBrushes.Rgb(148, 163, 184),
                 FontSize = 11.5
             });
         }
@@ -946,7 +946,7 @@ public partial class MainWindow : FluentWindow
         headerStack.Children.Add(new TextBlock
         {
             Text = $"{node.Name} ({node.ProtocolType})",
-            Foreground = new SolidColorBrush(Color.FromRgb(241, 245, 249)),
+            Foreground = ThemeBrushes.Rgb(241, 245, 249),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 10, 0)
         });
@@ -988,7 +988,7 @@ public partial class MainWindow : FluentWindow
         {
             Content = "✕",
             FontSize = 11,
-            Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184)),
+            Foreground = ThemeBrushes.Rgb(148, 163, 184),
             Padding = new Thickness(6, 2, 6, 2),
             Background = System.Windows.Media.Brushes.Transparent,
             BorderThickness = new Thickness(0),
@@ -1068,7 +1068,7 @@ public partial class MainWindow : FluentWindow
                 ResizeMode = ResizeMode.NoResize,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = this,
-                Background = new SolidColorBrush(Color.FromRgb(24, 26, 31))
+                Background = ThemeBrushes.Rgb(24, 26, 31)
             };
             var stack = new StackPanel { Margin = new Thickness(16) };
             var tb = new System.Windows.Controls.TextBox
@@ -1726,9 +1726,9 @@ public partial class MainWindow : FluentWindow
                 ResizeMode = ResizeMode.NoResize,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = this,
-                Background = new SolidColorBrush(Color.FromRgb(24, 26, 31)),
-                Foreground = new SolidColorBrush(Color.FromRgb(226, 232, 240)),
-                BorderBrush = new SolidColorBrush(Color.FromRgb(63, 68, 78)),
+                Background = ThemeBrushes.Rgb(24, 26, 31),
+                Foreground = ThemeBrushes.Rgb(226, 232, 240),
+                BorderBrush = ThemeBrushes.Rgb(63, 68, 78),
                 BorderThickness = new Thickness(1)
             };
             var uStack = new StackPanel { Margin = new Thickness(18) };
@@ -1736,7 +1736,7 @@ public partial class MainWindow : FluentWindow
             {
                 Text = msg,
                 TextWrapping = TextWrapping.Wrap,
-                Foreground = new SolidColorBrush(Color.FromRgb(226, 232, 240)),
+                Foreground = ThemeBrushes.Rgb(226, 232, 240),
                 Margin = new Thickness(0, 0, 0, 16)
             });
             var btnRow = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
@@ -1902,13 +1902,13 @@ public partial class MainWindow : FluentWindow
             var b = _multiExecBindings[idx];
             var box = new Border
             {
-                BorderBrush = new SolidColorBrush(Color.FromRgb(0x2A, 0x30, 0x3D)),
+                BorderBrush = ThemeBrushes.Rgb(0x2A, 0x30, 0x3D),
                 BorderThickness = new Thickness(1),
                 Child = new DockPanel
                 {
                     Children =
                     {
-                        new TextBlock { Text = b.Title, FontSize = 11, Padding = new Thickness(8, 3, 8, 3), Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x22, 0x2B)), Foreground = System.Windows.Media.Brushes.LightGray }
+                        new TextBlock { Text = b.Title, FontSize = 11, Padding = new Thickness(8, 3, 8, 3), Background = ThemeBrushes.Rgb(0x1E, 0x22, 0x2B), Foreground = System.Windows.Media.Brushes.LightGray }
                     }
                 }
             };
@@ -2000,14 +2000,14 @@ public partial class MainWindow : FluentWindow
                 Text = panel,
                 FontSize = 12,
                 FontWeight = isSel ? FontWeights.SemiBold : FontWeights.Normal,
-                Foreground = isSel ? System.Windows.Media.Brushes.White : new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x94, 0xA3, 0xB8)),
+                Foreground = isSel ? System.Windows.Media.Brushes.White : ThemeBrushes.Rgb(0x94, 0xA3, 0xB8),
                 Margin = new Thickness(0, 0, 6, 0)
             });
             sp.Children.Add(new TextBlock
             {
                 Text = count.ToString(),
                 FontSize = 10.5,
-                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x94, 0xA3, 0xB8)),
+                Foreground = ThemeBrushes.Rgb(0x94, 0xA3, 0xB8),
                 VerticalAlignment = VerticalAlignment.Center
             });
 
@@ -2018,7 +2018,7 @@ public partial class MainWindow : FluentWindow
                 Margin = new Thickness(0, 0, 4, 0),
                 BorderThickness = new Thickness(0),
                 Background = isSel
-                    ? new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x38, 0x3B, 0x82, 0xF6))
+                    ? ThemeBrushes.Argb(0x38, 0x3B, 0x82, 0xF6)
                     : System.Windows.Media.Brushes.Transparent,
                 Cursor = System.Windows.Input.Cursors.Hand
             };
@@ -2067,7 +2067,7 @@ public partial class MainWindow : FluentWindow
             ConnectionStatusBarContent.Children.Add(new TextBlock
             {
                 Text = L10n.T("StatusBar_NoSelection"),
-                Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)),
+                Foreground = ThemeBrushes.Rgb(0x94, 0xA3, 0xB8),
                 FontSize = 12
             });
             return;
@@ -2081,7 +2081,7 @@ public partial class MainWindow : FluentWindow
                 Text = label,
                 Width = 62,
                 FontSize = 11.5,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)),
+                Foreground = ThemeBrushes.Rgb(0x94, 0xA3, 0xB8),
                 VerticalAlignment = VerticalAlignment.Center
             };
             DockPanel.SetDock(lbl, Dock.Left);
@@ -2094,7 +2094,7 @@ public partial class MainWindow : FluentWindow
                 FontSize = 11,
                 Background = System.Windows.Media.Brushes.Transparent,
                 BorderThickness = new Thickness(0),
-                Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)),
+                Foreground = ThemeBrushes.Rgb(0x94, 0xA3, 0xB8),
                 Cursor = System.Windows.Input.Cursors.Hand,
                 ToolTip = $"{L10n.T("StatusBar_Copy")}: {label}",
                 IsEnabled = !string.IsNullOrEmpty(value)
@@ -2114,7 +2114,7 @@ public partial class MainWindow : FluentWindow
                 {
                     Text = trailing,
                     FontSize = 11,
-                    Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)),
+                    Foreground = ThemeBrushes.Rgb(0x94, 0xA3, 0xB8),
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(4, 0, 4, 0)
                 };
@@ -2128,8 +2128,8 @@ public partial class MainWindow : FluentWindow
                 FontSize = 12,
                 FontFamily = mono ? new System.Windows.Media.FontFamily("Consolas") : System.Windows.SystemFonts.MessageFontFamily,
                 Foreground = string.IsNullOrEmpty(value)
-                    ? new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B))
-                    : new SolidColorBrush(Color.FromRgb(0xE2, 0xE8, 0xF0)),
+                    ? ThemeBrushes.Rgb(0x64, 0x74, 0x8B)
+                    : ThemeBrushes.Rgb(0xE2, 0xE8, 0xF0),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center
             });
@@ -2167,8 +2167,8 @@ public partial class MainWindow : FluentWindow
         {
             Width = 8,
             Height = 8,
-            Fill = new SolidColorBrush(Color.FromRgb(0x22, 0xC5, 0x5E)),
-            Stroke = new SolidColorBrush(Color.FromArgb(0x66, 0x00, 0x00, 0x00)),
+            Fill = ThemeBrushes.Rgb(0x22, 0xC5, 0x5E),
+            Stroke = ThemeBrushes.Argb(0x66, 0x00, 0x00, 0x00),
             StrokeThickness = 0.5
         });
         g.Children.Add(new System.Windows.Shapes.Polygon

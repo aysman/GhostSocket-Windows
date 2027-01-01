@@ -49,7 +49,7 @@ public sealed class EmbeddedRdpHost : Grid, IDisposable
     {
         _node = node;
         _spec = spec;
-        Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(18, 20, 26));
+        Background = ThemeBrushes.Rgb(18, 20, 26);
 
         _axControl = new RdpAxControl
         {
@@ -69,7 +69,7 @@ public sealed class EmbeddedRdpHost : Grid, IDisposable
             Text = $"Connecting to {_spec.Hostname}:{(_spec.Port > 0 ? _spec.Port : 3389)}...",
             FontSize = 15,
             FontWeight = FontWeights.SemiBold,
-            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(248, 250, 252)),
+            Foreground = ThemeBrushes.Rgb(248, 250, 252),
             HorizontalAlignment = System.Windows.HorizontalAlignment.Center
         };
 
@@ -77,7 +77,7 @@ public sealed class EmbeddedRdpHost : Grid, IDisposable
         {
             Text = "Initializing Windows Remote Desktop ActiveX client...",
             FontSize = 12,
-            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(148, 163, 184)),
+            Foreground = ThemeBrushes.Rgb(148, 163, 184),
             TextWrapping = TextWrapping.Wrap,
             TextAlignment = TextAlignment.Center,
             Margin = new Thickness(0, 6, 0, 14)
@@ -109,7 +109,7 @@ public sealed class EmbeddedRdpHost : Grid, IDisposable
 
         _overlayBanner = new Border
         {
-            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(235, 18, 20, 26)),
+            Background = ThemeBrushes.Argb(235, 18, 20, 26),
             Padding = new Thickness(24),
             Child = bannerStack,
             Visibility = Visibility.Visible

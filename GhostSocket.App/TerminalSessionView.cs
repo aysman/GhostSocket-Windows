@@ -23,13 +23,13 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
     [GeneratedRegex(@"\x1B\[[0-9;?]*[ -/]*[@-~]|\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)|\x1B[@-Z\\-_]")]
     private static partial Regex AnsiEscapeRegex();
 
-    private static readonly Brush BgBrush = new SolidColorBrush(Color.FromRgb(16, 19, 26));
-    private static readonly Brush DefaultFg = new SolidColorBrush(Color.FromRgb(226, 232, 240));
-    private static readonly Brush IpBrush = new SolidColorBrush(Color.FromRgb(56, 189, 248));
-    private static readonly Brush IfaceBrush = new SolidColorBrush(Color.FromRgb(192, 132, 252));
-    private static readonly Brush UpBrush = new SolidColorBrush(Color.FromRgb(74, 222, 128));
-    private static readonly Brush DownBrush = new SolidColorBrush(Color.FromRgb(248, 113, 113));
-    private static readonly Brush WarnBrush = new SolidColorBrush(Color.FromRgb(251, 191, 36));
+    private static readonly Brush BgBrush = ThemeBrushes.Rgb(16, 19, 26);
+    private static readonly Brush DefaultFg = ThemeBrushes.Rgb(226, 232, 240);
+    private static readonly Brush IpBrush = ThemeBrushes.Rgb(56, 189, 248);
+    private static readonly Brush IfaceBrush = ThemeBrushes.Rgb(192, 132, 252);
+    private static readonly Brush UpBrush = ThemeBrushes.Rgb(74, 222, 128);
+    private static readonly Brush DownBrush = ThemeBrushes.Rgb(248, 113, 113);
+    private static readonly Brush WarnBrush = ThemeBrushes.Rgb(251, 191, 36);
 
     private readonly ITerminalTransport _transport;
     private readonly RichTextBox _terminalBox;
@@ -398,8 +398,8 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
     private readonly Border _searchBar = new()
     {
         Visibility = Visibility.Collapsed,
-        Background = new SolidColorBrush(Color.FromRgb(0x1D, 0x20, 0x28)),
-        BorderBrush = new SolidColorBrush(Color.FromRgb(0x2A, 0x30, 0x3D)),
+        Background = ThemeBrushes.Rgb(0x1D, 0x20, 0x28),
+        BorderBrush = ThemeBrushes.Rgb(0x2A, 0x30, 0x3D),
         BorderThickness = new Thickness(0, 0, 0, 1),
         Padding = new Thickness(8, 5, 8, 5)
     };
@@ -413,7 +413,7 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
     private readonly System.Windows.Controls.CheckBox _caseCheck = new()
     {
         FontSize = 11.5,
-        Foreground = new SolidColorBrush(Color.FromRgb(0xCB, 0xD5, 0xE1)),
+        Foreground = ThemeBrushes.Rgb(0xCB, 0xD5, 0xE1),
         VerticalAlignment = VerticalAlignment.Center,
         Margin = new Thickness(4, 0, 8, 0)
     };
@@ -421,7 +421,7 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
     {
         FontSize = 11.5,
         FontFamily = new FontFamily("Consolas"),
-        Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)),
+        Foreground = ThemeBrushes.Rgb(0x94, 0xA3, 0xB8),
         VerticalAlignment = VerticalAlignment.Center,
         Margin = new Thickness(4, 0, 8, 0)
     };
