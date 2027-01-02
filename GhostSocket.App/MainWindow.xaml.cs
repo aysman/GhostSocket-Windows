@@ -29,7 +29,10 @@ public partial class MainWindow : FluentWindow
     private string? _currentFilePath;
     private string _xmlPassword = MRNGCrypto.DefaultPassword;
     private bool _isDirty;
-    private GridLength _lastSidebarWidth = new(0.23, GridUnitType.Star);
+    private GridLength _lastSidebarWidth = GridLength.Auto;
+    private bool _sidebarUserResized;
+    private bool _statusBarPasswordVisible;
+    private string? _statusBarPasswordNodeId;
 
     public MainWindow()
     {
@@ -51,7 +54,8 @@ public partial class MainWindow : FluentWindow
         if (IsLoaded) EnforceToolbarMinimumWidth();
         LoadDefaultOrSampleTree();
         Closing += OnMainWindowClosing;
-        Loaded += (_, _) => EnforceToolbarMinimumWidth();
+        Loaded += (_, _) => { EnforceToolbarMinimumWidth(); AutoFitSidebarToContent(); };
+        SizeChanged += (_, _) => { if (!_sidebarUserResized) AutoFitSidebarToContent(); };
         ConnectionsTree.PreviewMouseRightButtonDown += ConnectionTree_PreviewMouseRightButtonDown;
         ConnectionsTree.ContextMenu = new ContextMenu();
         ConnectionsTree.ContextMenuOpening += ConnectionTree_ContextMenuOpening;
@@ -100,6 +104,40 @@ public partial class MainWindow : FluentWindow
         LangEsItem.IsChecked = L10n.CurrentLanguage == AppLanguage.Spanish;
 
         ToolbarVaultBtn.Content = "🔑 " + L10n.T("Tools_Vault").TrimEnd('.');
+        MenuHelpUpdates.Header = L10n.CurrentLanguage switch
+        {
+            AppLanguage.Polish => "Sprawdź aktualizacje...",
+            AppLanguage.German => "Nach Updates suchen...",
+            AppLanguage.French => "Vérifier les mises à jour...",
+            AppLanguage.Spanish => "Buscar actualizaciones...",
+            _ => "Check for Updates..."
+        };
+        AppSettingsBtn.Content = "⚙️ " + (L10n.CurrentLanguage switch
+        {
+            AppLanguage.Polish => "Ustawienia",
+            AppLanguage.German => "Einstellungen",
+            AppLanguage.French => "Paramètres",
+            AppLanguage.Spanish => "Configuración",
+            _ => "Settings"
+        });
+        SplitViewBtn.Content = "◫ " + (L10n.CurrentLanguage switch
+        {
+            AppLanguage.Polish => "Podziel widok",
+            AppLanguage.German => "Geteilte Ansicht",
+            AppLanguage.French => "Vue scindée",
+            AppLanguage.Spanish => "Vista dividida",
+            _ => "Split View"
+        });
+        MultiExecToggleBtn.Content = "⌨ MultiExec";
+        if (ToolbarFindBtn is not null)
+            ToolbarFindBtn.ToolTip = L10n.CurrentLanguage switch
+            {
+                AppLanguage.Polish => "Szukaj w aktywnej sesji SSH (Ctrl+F)",
+                AppLanguage.German => "In aktiver SSH-Sitzung suchen (Strg+F)",
+                AppLanguage.French => "Rechercher dans la session SSH active (Ctrl+F)",
+                AppLanguage.Spanish => "Buscar en la sesión SSH activa (Ctrl+F)",
+                _ => "Find in active SSH session (Ctrl+F)"
+            };
         ToolbarSaveBtn.Content = L10n.T("File_Save");
         ToolbarNewConnBtn.Content = "+ " + L10n.T("Edit_NewConn") + " ▾";
         ToolbarNewFolderBtn.Content = "+ " + L10n.T("Edit_NewFolder");
@@ -522,7 +560,7 @@ public partial class MainWindow : FluentWindow
         string safeHost = node.Hostname.Trim();
         if (safeHost.StartsWith('-') || safeHost.IndexOfAny(new[] { ' ', '&', '|', ';', '`', '$', '^', '"', '\r', '\n', (char)39 }) >= 0)
         {
-            DarkDialogWindow.Show(this, "Invalid Host", "Hostname contains unsafe characters.");
+            DarkDialogWindow.Show(this, L10n.CurrentLanguage == AppLanguage.Polish ? "Nieprawidłowy host" : "Invalid Host", L10n.CurrentLanguage == AppLanguage.Polish ? "Nazwa hosta zawiera niedozwolone znaki." : "Hostname contains unsafe characters.");
             return;
         }
 
@@ -554,7 +592,7 @@ public partial class MainWindow : FluentWindow
         string safeHost = node.Hostname.Trim();
         if (safeHost.StartsWith('-') || safeHost.IndexOfAny(new[] { ' ', '&', '|', ';', '`', '$', '^', '"', '\r', '\n', (char)39 }) >= 0)
         {
-            DarkDialogWindow.Show(this, "Invalid Host", "Hostname contains unsafe characters.");
+            DarkDialogWindow.Show(this, L10n.CurrentLanguage == AppLanguage.Polish ? "Nieprawidłowy host" : "Invalid Host", L10n.CurrentLanguage == AppLanguage.Polish ? "Nazwa hosta zawiera niedozwolone znaki." : "Hostname contains unsafe characters.");
             return;
         }
 
@@ -629,7 +667,7 @@ public partial class MainWindow : FluentWindow
         if (string.IsNullOrEmpty(_currentFilePath))
         {
             ActiveFileTitle.Text = "untitled.xml";
-            ActiveFilePathSub.Text = "Unsaved";
+            ActiveFilePathSub.Text = L10n.CurrentLanguage switch { AppLanguage.Polish => "Niezapisany", AppLanguage.German => "Nicht gespeichert", AppLanguage.French => "Non enregistré", AppLanguage.Spanish => "Sin guardar", _ => "Unsaved" };
         }
         else
         {
@@ -672,8 +710,21 @@ public partial class MainWindow : FluentWindow
             }
             catch (Exception ex)
             {
-                DarkDialogWindow.Show(this, "Open Error", $"Failed to open file:\n{ex.Message}");
+                DarkDialogWindow.Show(this, L10n.CurrentLanguage switch { AppLanguage.Polish => "Błąd otwierania", AppLanguage.German => "Fehler beim Öffnen", AppLanguage.French => "Erreur d'ouverture", AppLanguage.Spanish => "Error al abrir", _ => "Open Error" }, L10n.CurrentLanguage switch { AppLanguage.Polish => $"Nie udało się otworzyć pliku:\n{ex.Message}", AppLanguage.German => $"Datei konnte nicht geöffnet werden:\n{ex.Message}", AppLanguage.French => $"Échec de l'ouverture du fichier :\n{ex.Message}", AppLanguage.Spanish => $"No se pudo abrir el archivo:\n{ex.Message}", _ => $"Failed to open file:\n{ex.Message}" });
                 return;
+            }
+        }
+    }
+
+        private static void SaveTreeExpandedState(ItemCollection items)
+    {
+        foreach (var obj in items)
+        {
+            if (obj is TreeViewItem tvi)
+            {
+                if (tvi.Tag is MRNGNode n && n.IsContainer)
+                    n.Attributes["Expanded"] = tvi.IsExpanded ? "true" : "false";
+                SaveTreeExpandedState(tvi.Items);
             }
         }
     }
@@ -681,6 +732,8 @@ public partial class MainWindow : FluentWindow
     private void RebuildTree(string? selectNodeId = null, bool? forceExpandAll = null)
     {
         string filter = SearchBox.Text.Trim();
+        if (string.IsNullOrEmpty(filter) && forceExpandAll is null) SaveTreeExpandedState(ConnectionsTree.Items);
+
         ConnectionsTree.Items.Clear();
 
         TreeViewItem? toSelect = null;
@@ -696,6 +749,8 @@ public partial class MainWindow : FluentWindow
 
         if (toSelect is not null)
             toSelect.IsSelected = true;
+
+        Dispatcher.BeginInvoke(AutoFitSidebarToContent);
     }
 
     private TreeViewItem? BuildTreeItem(MRNGNode node, string filter, string? selectNodeId, bool? forceExpandAll, ref TreeViewItem? toSelect)
@@ -805,27 +860,44 @@ public partial class MainWindow : FluentWindow
     {
         return Dispatcher.Invoke(() =>
         {
+            bool isPl = GhostSocket.App.Services.L10n.CurrentLanguage == GhostSocket.App.Services.AppLanguage.Polish;
+
             if (check.Status == HostKeyTrustStatus.Changed)
             {
                 string prev = check.ExistingRecord?.FingerprintSha256 ?? "(unknown)";
-                var msg =
-                    $"WARNING: SSH HOST KEY HAS CHANGED!\n\n" +
-                    $"Host: {check.EndpointKey}\n" +
-                    $"Algorithm: {check.PresentedAlgorithm}\n" +
-                    $"Previously trusted: {prev}\n" +
-                    $"New fingerprint:    {check.PresentedFingerprintSha256}\n\n" +
-                    $"This could indicate a man-in-the-middle attack or a server rebuild.\n" +
-                    $"Replace the trusted key (keeping the old one in history) and continue?";
-                return DarkDialogWindow.Show(this, "SSH Host Key Changed", msg, DarkDialogButtons.YesNo) == DarkDialogResult.Yes;
+                var decision = CertificatePromptWindow.Show(
+                    this,
+                    isPl ? "Zmiana klucza hosta SSH" : "SSH Host Key Changed",
+                    isPl ? "Wykryto zmianę klucza hosta SSH" : "SSH host key has changed",
+                    isPl
+                        ? "Klucz różni się od wcześniej zaufanego. Może to oznaczać odbudowę serwera lub próbę przechwycenia połączenia."
+                        : "The host key differs from the previously trusted key. This may indicate a server rebuild or a man-in-the-middle attack.",
+                    isWarning: true,
+                    new List<(string, string, bool)>
+                    {
+                        ("Host", check.EndpointKey, false),
+                        (isPl ? "Algorytm" : "Algorithm", check.PresentedAlgorithm, false),
+                        (isPl ? "Poprzedni SHA-256" : "Previous SHA-256", prev, true),
+                        (isPl ? "Nowy SHA-256" : "New SHA-256", check.PresentedFingerprintSha256, true)
+                    });
+                return decision != CertificateDecision.Reject;
             }
 
-            var firstMsg =
-                $"Unknown SSH host key (first connection).\n\n" +
-                $"Host: {check.EndpointKey}\n" +
-                $"Algorithm: {check.PresentedAlgorithm}\n" +
-                $"SHA-256 fingerprint: {check.PresentedFingerprintSha256}\n\n" +
-                $"Do you want to trust and pin this host key?";
-            return DarkDialogWindow.Show(this, "Verify SSH Host Key", firstMsg, DarkDialogButtons.YesNo) == DarkDialogResult.Yes;
+            var firstDecision = CertificatePromptWindow.Show(
+                this,
+                isPl ? "Weryfikacja klucza hosta SSH" : "Verify SSH Host Key",
+                isPl ? "Nieznany klucz hosta SSH" : "Unknown SSH host key",
+                isPl
+                    ? "Tożsamość tego hosta nie została jeszcze zweryfikowana. Wybierz, jak chcesz kontynuować."
+                    : "The identity of this host has not been verified yet. Choose how you want to continue.",
+                isWarning: false,
+                new List<(string, string, bool)>
+                {
+                    ("Host", check.EndpointKey, false),
+                    (isPl ? "Algorytm" : "Algorithm", check.PresentedAlgorithm, false),
+                    ("SHA-256", check.PresentedFingerprintSha256, true)
+                });
+            return firstDecision != CertificateDecision.Reject;
         });
     }
 
@@ -861,7 +933,7 @@ public partial class MainWindow : FluentWindow
         RefreshPanelTabBar(); // OpenSessionTab
         if (string.IsNullOrWhiteSpace(node.Hostname))
         {
-            DarkDialogWindow.Show(this, "Missing Hostname", $"Connection \"{node.Name}\" does not have a hostname configured.");
+            DarkDialogWindow.Show(this, L10n.CurrentLanguage == AppLanguage.Polish ? "Brak nazwy hosta" : "Missing Hostname", L10n.CurrentLanguage == AppLanguage.Polish ? $"Połączenie \"{node.Name}\" nie ma skonfigurowanego hosta." : $"Connection \"{node.Name}\" does not have a hostname configured.");
             return;
         }
 
@@ -880,7 +952,7 @@ public partial class MainWindow : FluentWindow
                     : (MRNGCrypto.Decrypt(node.GatewayEncryptedPassword, _xmlPassword, _document.KdfIterations) ?? "");
 
                 var spec = RDPSessionSpec.Resolve(node, password, gwPass);
-                var rdpHost = new EmbeddedRdpHost(node, spec);
+                var rdpHost = new FreeRdpSessionView(node, spec);
                 rdpHost.StatusChanged += msg => Dispatcher.Invoke(() => StatusText.Text = msg);
                 rdpHost.SessionDisconnected += msg => Dispatcher.Invoke(() => StatusText.Text = msg);
                 sessionContent = rdpHost;
@@ -934,7 +1006,7 @@ public partial class MainWindow : FluentWindow
 
             default:
             {
-                DarkDialogWindow.Show(this, "Unsupported Protocol", $"Protocol {node.ProtocolType} is not supported in embedded tabs yet.");
+                DarkDialogWindow.Show(this, L10n.CurrentLanguage == AppLanguage.Polish ? "Nieobsługiwany protokół" : "Unsupported Protocol", L10n.CurrentLanguage == AppLanguage.Polish ? $"Protokół {node.ProtocolType} nie jest jeszcze obsługiwany w kartach wbudowanych." : $"Protocol {node.ProtocolType} is not supported in embedded tabs yet.");
                 return;
             }
         }
@@ -1019,19 +1091,19 @@ public partial class MainWindow : FluentWindow
             tabMenu.Items.Add(item);
         }
 
-        AddSessionAction("Reconnect", () =>
+        AddSessionAction(L10n.CurrentLanguage switch { AppLanguage.Polish => "Połącz ponownie", AppLanguage.German => "Erneut verbinden", AppLanguage.French => "Reconnecter", AppLanguage.Spanish => "Reconectar", _ => "Reconnect" }, () =>
         {
             closeTabAction();
             OpenSessionTab(node);
         });
 
-        AddSessionAction("New Session", () => OpenSessionTab(node));
+        AddSessionAction(L10n.CurrentLanguage switch { AppLanguage.Polish => "Nowa sesja", AppLanguage.German => "Neue Sitzung", AppLanguage.French => "Nouvelle session", AppLanguage.Spanish => "Nueva sesión", _ => "New Session" }, () => OpenSessionTab(node));
 
-        AddSessionAction("Disconnect", () => cleanupAction?.Invoke());
+        AddSessionAction(L10n.CurrentLanguage switch { AppLanguage.Polish => "Rozłącz", AppLanguage.German => "Trennen", AppLanguage.French => "Déconnecter", AppLanguage.Spanish => "Desconectar", _ => "Disconnect" }, () => cleanupAction?.Invoke());
 
         if (isRdpSession)
         {
-            AddSessionAction("Send Ctrl+Alt+Del", () =>
+            AddSessionAction(L10n.CurrentLanguage switch { AppLanguage.Polish => "Wyślij Ctrl+Alt+Del", AppLanguage.German => "Ctrl+Alt+Entf senden", AppLanguage.French => "Envoyer Ctrl+Alt+Suppr", AppLanguage.Spanish => "Enviar Ctrl+Alt+Supr", _ => "Send Ctrl+Alt+Del" }, () =>
             {
                 if (tabItem.Content is not null)
                 {
@@ -1040,7 +1112,7 @@ public partial class MainWindow : FluentWindow
                 }
             });
 
-            AddSessionAction("Connection Info", () =>
+            AddSessionAction(L10n.CurrentLanguage switch { AppLanguage.Polish => "Informacje o połączeniu", AppLanguage.German => "Verbindungsinfo", AppLanguage.French => "Infos de connexion", AppLanguage.Spanish => "Info de conexión", _ => "Connection Info" }, () =>
             {
                 if (tabItem.Content is not null)
                 {
@@ -1052,12 +1124,12 @@ public partial class MainWindow : FluentWindow
 
         tabMenu.Items.Add(new Separator());
 
-        AddSessionAction("Show in Sidebar", () =>
+        AddSessionAction(L10n.CurrentLanguage switch { AppLanguage.Polish => "Pokaż na liście", AppLanguage.German => "In Seitenleiste zeigen", AppLanguage.French => "Afficher dans la barre latérale", AppLanguage.Spanish => "Mostrar en barra lateral", _ => "Show in Sidebar" }, () =>
         {
             RebuildTree(selectNodeId: node.Id);
         });
 
-        AddSessionAction(isRdpSession ? "Edit Connection..." : "Edit Connection", () =>
+        AddSessionAction(L10n.CurrentLanguage switch { AppLanguage.Polish => isRdpSession ? "Edytuj połączenie..." : "Edytuj połączenie", AppLanguage.German => isRdpSession ? "Verbindung bearbeiten..." : "Verbindung bearbeiten", AppLanguage.French => isRdpSession ? "Modifier la connexion..." : "Modifier la connexion", AppLanguage.Spanish => isRdpSession ? "Editar conexión..." : "Editar conexión", _ => isRdpSession ? "Edit Connection..." : "Edit Connection" }, () =>
         {
             var editor = new NodeEditorWindow(node, _document.AllNodes(), _xmlPassword, _document.KdfIterations) { Owner = this };
             if (editor.ShowDialog() == true)
@@ -1067,7 +1139,7 @@ public partial class MainWindow : FluentWindow
             }
         });
 
-        AddSessionAction("Rename tab...", () =>
+        AddSessionAction(L10n.CurrentLanguage switch { AppLanguage.Polish => "Zmień nazwę karty...", AppLanguage.German => "Tab umbenennen...", AppLanguage.French => "Renommer l'onglet...", AppLanguage.Spanish => "Renombrar pestaña...", _ => "Rename tab..." }, () =>
         {
             var titleBlock = headerStack.Children.OfType<TextBlock>().FirstOrDefault();
             var dlg = new Window
@@ -1107,9 +1179,9 @@ public partial class MainWindow : FluentWindow
             dlg.ShowDialog();
         });
 
-        AddSessionAction("Duplicate Tab", () => OpenSessionTab(node));
+        AddSessionAction(L10n.CurrentLanguage switch { AppLanguage.Polish => "Duplikuj kartę", AppLanguage.German => "Tab duplizieren", AppLanguage.French => "Dupliquer l'onglet", AppLanguage.Spanish => "Duplicar pestaña", _ => "Duplicate Tab" }, () => OpenSessionTab(node));
 
-        AddSessionAction("Copy password", () =>
+        AddSessionAction(L10n.CurrentLanguage switch { AppLanguage.Polish => "Kopiuj hasło", AppLanguage.German => "Passwort kopieren", AppLanguage.French => "Copier le mot de passe", AppLanguage.Spanish => "Copiar contraseña", _ => "Copy password" }, () =>
         {
             string pwd = DecryptNodePassword(node);
             if (!string.IsNullOrEmpty(pwd))
@@ -1153,7 +1225,7 @@ public partial class MainWindow : FluentWindow
         UpdateTreeConnectedBadges();
         if (!string.IsNullOrEmpty(nodePanel))
             tabItem.ToolTip = $"Panel: {nodePanel}";
-        tabItem.ContextMenu = tabMenu;
+        headerStack.ContextMenu = tabMenu;
         tabItem.Header = headerStack;
         tabItem.Content = sessionContent;
 
@@ -1168,7 +1240,7 @@ public partial class MainWindow : FluentWindow
         if (sessionContent is TerminalSessionView tv)
             Dispatcher.BeginInvoke(() => tv.FocusTerminal());
 
-        StatusText.Text = $"Opened session: {node.Name} ({node.Hostname})";
+        StatusText.Text = L10n.CurrentLanguage switch { AppLanguage.Polish => $"Otwarto sesję: {node.Name} ({node.Hostname})", AppLanguage.German => $"Sitzung geöffnet: {node.Name} ({node.Hostname})", AppLanguage.French => $"Session ouverte : {node.Name} ({node.Hostname})", AppLanguage.Spanish => $"Sesión abierta: {node.Name} ({node.Hostname})", _ => $"Opened session: {node.Name} ({node.Hostname})" };
     }
 
     private enum SplitOrientationMode { None, Vertical, Horizontal }
@@ -1410,7 +1482,7 @@ public partial class MainWindow : FluentWindow
         }
         catch (Exception ex)
         {
-            DarkDialogWindow.Show(this, "Merge Error", $"XML merge failed:\n{ex.Message}");
+            DarkDialogWindow.Show(this, L10n.CurrentLanguage switch { AppLanguage.Polish => "Błąd scalania", AppLanguage.German => "Zusammenführungsfehler", AppLanguage.French => "Erreur de fusion", AppLanguage.Spanish => "Error de fusión", _ => "Merge Error" }, L10n.CurrentLanguage switch { AppLanguage.Polish => $"Scalanie XML nie powiodło się:\n{ex.Message}", AppLanguage.German => $"XML-Zusammenführung fehlgeschlagen:\n{ex.Message}", AppLanguage.French => $"Échec de la fusion XML :\n{ex.Message}", AppLanguage.Spanish => $"Falló la fusión XML:\n{ex.Message}", _ => $"XML merge failed:\n{ex.Message}" });
         }
     }
 
@@ -1431,7 +1503,7 @@ public partial class MainWindow : FluentWindow
         string? xml = ConfConsSerializer.Serialize(_document, _xmlPassword);
         if (xml is null)
         {
-            DarkDialogWindow.Show(this, "Save Error", "Failed to serialize XML document.");
+            DarkDialogWindow.Show(this, L10n.CurrentLanguage switch { AppLanguage.Polish => "Błąd zapisu", AppLanguage.German => "Speicherfehler", AppLanguage.French => "Erreur d'enregistrement", AppLanguage.Spanish => "Error al guardar", _ => "Save Error" }, L10n.CurrentLanguage switch { AppLanguage.Polish => "Nie udało się zapisać dokumentu XML.", AppLanguage.German => "XML-Dokument konnte nicht serialisiert werden.", AppLanguage.French => "Impossible de sérialiser le document XML.", AppLanguage.Spanish => "No se pudo serializar el documento XML.", _ => "Failed to serialize XML document." });
             return;
         }
 
@@ -1477,7 +1549,7 @@ public partial class MainWindow : FluentWindow
         _xmlPassword = newPass;
         _document.Protected = MRNGCrypto.MakeProtected(_xmlPassword, _document.KdfIterations) ?? "";
         _isDirty = true;
-        StatusText.Text = "Updated XML encryption password (save the file to persist changes).";
+        StatusText.Text = L10n.CurrentLanguage switch { AppLanguage.Polish => "Zaktualizowano hasło szyfrowania XML (zapisz plik, aby zachować zmiany).", AppLanguage.German => "XML-Verschlüsselungspasswort aktualisiert (Datei speichern, um zu übernehmen).", AppLanguage.French => "Mot de passe de chiffrement XML mis à jour (enregistrez pour conserver).", AppLanguage.Spanish => "Contraseña de cifrado XML actualizada (guarda el archivo para aplicar).", _ => "Updated XML encryption password (save the file to persist changes)." };
     }
 
     private void ImportRoyalTS_Click(object sender, RoutedEventArgs e)
@@ -1499,11 +1571,11 @@ public partial class MainWindow : FluentWindow
             _document.Roots.Add(container);
             _isDirty = true;
             RebuildTree(container.Id);
-            StatusText.Text = $"Imported {res.Connections} connections from Royal TS ({res.DocumentName})";
+            StatusText.Text = L10n.CurrentLanguage switch { AppLanguage.Polish => $"Zaimportowano {res.Connections} połączeń z Royal TS ({res.DocumentName})", AppLanguage.German => $"{res.Connections} Verbindungen aus Royal TS importiert ({res.DocumentName})", AppLanguage.French => $"{res.Connections} connexions importées depuis Royal TS ({res.DocumentName})", AppLanguage.Spanish => $"Se importaron {res.Connections} conexiones de Royal TS ({res.DocumentName})", _ => $"Imported {res.Connections} connections from Royal TS ({res.DocumentName})" };
         }
         catch (Exception ex)
         {
-            DarkDialogWindow.Show(this, "Import Error", $"Royal TS import failed:\n{ex.Message}");
+            DarkDialogWindow.Show(this, L10n.CurrentLanguage switch { AppLanguage.Polish => "Błąd importu", AppLanguage.German => "Importfehler", AppLanguage.French => "Erreur d'importation", AppLanguage.Spanish => "Error de importación", _ => "Import Error" }, L10n.CurrentLanguage switch { AppLanguage.Polish => $"Import z Royal TS nie powiódł się:\n{ex.Message}", AppLanguage.German => $"Royal TS-Import fehlgeschlagen:\n{ex.Message}", AppLanguage.French => $"Échec de l'import Royal TS :\n{ex.Message}", AppLanguage.Spanish => $"Falló la importación de Royal TS:\n{ex.Message}", _ => $"Royal TS import failed:\n{ex.Message}" });
         }
     }
 
@@ -1552,7 +1624,7 @@ public partial class MainWindow : FluentWindow
         var node = SelectedNode;
         if (node is null)
         {
-            DarkDialogWindow.Show(this, "Settings", "Select a folder or connection in the sidebar first.");
+            DarkDialogWindow.Show(this, L10n.CurrentLanguage == AppLanguage.Polish ? "Ustawienia" : "Settings", L10n.CurrentLanguage == AppLanguage.Polish ? "Najpierw zaznacz folder lub połączenie na liście." : "Select a folder or connection in the sidebar first.");
             return;
         }
         var editor = new NodeEditorWindow(node, _document.AllNodes(), _xmlPassword, _document.KdfIterations) { Owner = this };
@@ -1637,18 +1709,61 @@ public partial class MainWindow : FluentWindow
     private void ExpandAll_Click(object sender, RoutedEventArgs e) => RebuildTree(SelectedNode?.Id, forceExpandAll: true);
     private void CollapseAll_Click(object sender, RoutedEventArgs e) => RebuildTree(SelectedNode?.Id, forceExpandAll: false);
 
+    private void SidebarSplitter_DragStarted(object sender, System.Windows.Controls.Primitives.DragStartedEventArgs e)
+    {
+        _sidebarUserResized = true;
+    }
+
+    private void AutoFitSidebarToContent()
+    {
+        if (_sidebarUserResized || SidebarColumn is null || ConnectionsTree is null) return;
+        if (ToggleSidebarMenu is { IsChecked: false }) return;
+        if (ActualWidth <= 0) return;
+
+        ConnectionsTree.UpdateLayout();
+        double maxItemWidth = 0;
+
+        void MeasureItems(ItemsControl parent, int depth)
+        {
+            foreach (var obj in parent.Items)
+            {
+                if (obj is not TreeViewItem tvi) continue;
+                if (tvi.Header is FrameworkElement header)
+                {
+                    header.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+                    // 14 px na wcięcie poziomu + 24 px na expander i marginesy
+                    double w = header.DesiredSize.Width + (depth * 14.0) + 34.0;
+                    if (w > maxItemWidth) maxItemWidth = w;
+                }
+                if (tvi.IsExpanded)
+                    MeasureItems(tvi, depth + 1);
+            }
+        }
+
+        MeasureItems(ConnectionsTree, 0);
+        if (maxItemWidth <= 0) return;
+
+        double maxAutoWidth = ActualWidth * 0.23;
+        double targetWidth = Math.Min(maxItemWidth + 16.0, maxAutoWidth);
+        SidebarColumn.Width = new GridLength(targetWidth, GridUnitType.Pixel);
+        _lastSidebarWidth = SidebarColumn.Width;
+    }
+
     private void ToggleSidebar_Click(object sender, RoutedEventArgs e)
     {
-        if (SidebarColumn.Width.Value > 0)
+        if (SidebarColumn.ActualWidth > 0 || (SidebarColumn.Width.IsAbsolute && SidebarColumn.Width.Value > 0))
         {
-            _lastSidebarWidth = SidebarColumn.Width;
+            _lastSidebarWidth = new GridLength(Math.Max(SidebarColumn.ActualWidth, 0), GridUnitType.Pixel);
             SidebarColumn.Width = new GridLength(0);
             ToggleSidebarMenu.IsChecked = false;
         }
         else
         {
-            SidebarColumn.Width = _lastSidebarWidth.Value > 0 ? _lastSidebarWidth : new GridLength(0.23, GridUnitType.Star);
             ToggleSidebarMenu.IsChecked = true;
+            if (_sidebarUserResized && _lastSidebarWidth.Value > 0)
+                SidebarColumn.Width = _lastSidebarWidth;
+            else
+                AutoFitSidebarToContent();
         }
     }
 
@@ -1720,7 +1835,7 @@ public partial class MainWindow : FluentWindow
         if (result is null)
         {
             if (showIfUpToDate)
-                DarkDialogWindow.Show(this, "Updates", "Could not check GitHub for updates right now.");
+                DarkDialogWindow.Show(this, L10n.CurrentLanguage switch { AppLanguage.Polish => "Aktualizacje", AppLanguage.German => "Updates", AppLanguage.French => "Mises à jour", AppLanguage.Spanish => "Actualizaciones", _ => "Updates" }, L10n.CurrentLanguage switch { AppLanguage.Polish => "Nie udało się teraz sprawdzić aktualizacji na GitHubie.", AppLanguage.German => "Auf GitHub konnte derzeit nicht nach Updates gesucht werden.", AppLanguage.French => "Impossible de vérifier les mises à jour sur GitHub pour le moment.", AppLanguage.Spanish => "No se pudieron comprobar actualizaciones en GitHub en este momento.", _ => "Could not check GitHub for updates right now." });
             return;
         }
 
@@ -1764,7 +1879,7 @@ public partial class MainWindow : FluentWindow
         }
         else if (showIfUpToDate)
         {
-            DarkDialogWindow.Show(this, "Up to Date", $"You are running the latest version (v{result.CurrentVersion}).");
+            DarkDialogWindow.Show(this, L10n.CurrentLanguage switch { AppLanguage.Polish => "Wersja aktualna", AppLanguage.German => "Aktuell", AppLanguage.French => "À jour", AppLanguage.Spanish => "Actualizado", _ => "Up to Date" }, L10n.CurrentLanguage switch { AppLanguage.Polish => $"Korzystasz z najnowszej wersji (v{result.CurrentVersion}).", AppLanguage.German => $"Sie verwenden die neueste Version (v{result.CurrentVersion}).", AppLanguage.French => $"Vous utilisez la dernière version (v{result.CurrentVersion}).", AppLanguage.Spanish => $"Estás usando la última versión (v{result.CurrentVersion}).", _ => $"You are running the latest version (v{result.CurrentVersion})." });
         }
     }
 
@@ -2074,6 +2189,8 @@ public partial class MainWindow : FluentWindow
         var node = SelectedNode;
         if (node is null)
         {
+            _statusBarPasswordVisible = false;
+            _statusBarPasswordNodeId = null;
             ConnectionStatusBarContent.Children.Add(new TextBlock
             {
                 Text = L10n.T("StatusBar_NoSelection"),
@@ -2083,13 +2200,19 @@ public partial class MainWindow : FluentWindow
             return;
         }
 
-        void AddRow(string label, string value, bool mono = false, string? trailing = null)
+        if (!string.Equals(_statusBarPasswordNodeId, node.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            _statusBarPasswordVisible = false;
+            _statusBarPasswordNodeId = node.Id;
+        }
+
+        void AddRow(string label, string value, bool mono = false, string? trailing = null, bool isPassword = false)
         {
             var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
             var lbl = new TextBlock
             {
                 Text = label,
-                Width = 62,
+                Width = 72,
                 FontSize = 11.5,
                 Foreground = ThemeBrushes.Rgb(0x94, 0xA3, 0xB8),
                 VerticalAlignment = VerticalAlignment.Center
@@ -2099,9 +2222,8 @@ public partial class MainWindow : FluentWindow
 
             var copyBtn = new System.Windows.Controls.Button
             {
-                Content = "📋",
-                Padding = new Thickness(4, 0, 4, 0),
-                FontSize = 11,
+                Content = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Copy24, FontSize = 14 },
+                Padding = new Thickness(4, 2, 4, 2),
                 Background = System.Windows.Media.Brushes.Transparent,
                 BorderThickness = new Thickness(0),
                 Foreground = ThemeBrushes.Rgb(0x94, 0xA3, 0xB8),
@@ -2118,6 +2240,39 @@ public partial class MainWindow : FluentWindow
             DockPanel.SetDock(copyBtn, Dock.Right);
             row.Children.Add(copyBtn);
 
+            if (isPassword)
+            {
+                var eyeBtn = new System.Windows.Controls.Button
+                {
+                    Content = new Wpf.Ui.Controls.SymbolIcon
+                    {
+                        Symbol = _statusBarPasswordVisible ? Wpf.Ui.Controls.SymbolRegular.EyeOff24 : Wpf.Ui.Controls.SymbolRegular.Eye24,
+                        FontSize = 14
+                    },
+                    Padding = new Thickness(4, 2, 4, 2),
+                    Background = System.Windows.Media.Brushes.Transparent,
+                    BorderThickness = new Thickness(0),
+                    Foreground = ThemeBrushes.Rgb(0x94, 0xA3, 0xB8),
+                    Cursor = System.Windows.Input.Cursors.Hand,
+                    ToolTip = L10n.CurrentLanguage switch
+                    {
+                        AppLanguage.Polish => _statusBarPasswordVisible ? "Ukryj hasło" : "Pokaż hasło",
+                        AppLanguage.German => _statusBarPasswordVisible ? "Passwort verbergen" : "Passwort anzeigen",
+                        AppLanguage.French => _statusBarPasswordVisible ? "Masquer le mot de passe" : "Afficher le mot de passe",
+                        AppLanguage.Spanish => _statusBarPasswordVisible ? "Ocultar contraseña" : "Mostrar contraseña",
+                        _ => _statusBarPasswordVisible ? "Hide password" : "Show password"
+                    },
+                    IsEnabled = !string.IsNullOrEmpty(value)
+                };
+                eyeBtn.Click += (_, _) =>
+                {
+                    _statusBarPasswordVisible = !_statusBarPasswordVisible;
+                    RefreshConnectionStatusBar();
+                };
+                DockPanel.SetDock(eyeBtn, Dock.Right);
+                row.Children.Add(eyeBtn);
+            }
+
             if (!string.IsNullOrEmpty(trailing))
             {
                 var tr = new TextBlock
@@ -2132,9 +2287,13 @@ public partial class MainWindow : FluentWindow
                 row.Children.Add(tr);
             }
 
+            string displayValue = string.IsNullOrEmpty(value)
+                ? "—"
+                : (isPassword && !_statusBarPasswordVisible ? "••••••••" : value);
+
             row.Children.Add(new TextBlock
             {
-                Text = string.IsNullOrEmpty(value) ? "—" : value,
+                Text = displayValue,
                 FontSize = 12,
                 FontFamily = mono ? new System.Windows.Media.FontFamily("Consolas") : System.Windows.SystemFonts.MessageFontFamily,
                 Foreground = string.IsNullOrEmpty(value)
@@ -2153,9 +2312,18 @@ public partial class MainWindow : FluentWindow
         }
         else
         {
+            string pwdLabel = L10n.CurrentLanguage switch
+            {
+                AppLanguage.Polish => "Hasło",
+                AppLanguage.German => "Passwort",
+                AppLanguage.French => "Mot de passe",
+                AppLanguage.Spanish => "Contraseña",
+                _ => "Password"
+            };
             AddRow(L10n.T("StatusBar_Name"), node.Name);
             AddRow(L10n.T("StatusBar_Host"), node.Hostname, mono: true);
             AddRow(L10n.T("StatusBar_User"), node.Username, mono: true);
+            AddRow(pwdLabel, DecryptNodePassword(node), mono: true, isPassword: true);
             if (!string.IsNullOrEmpty(node.Domain))
                 AddRow(L10n.T("StatusBar_Domain"), node.Domain, mono: true);
         }
@@ -2251,11 +2419,11 @@ public partial class MainWindow : FluentWindow
                 "Logs");
             System.IO.Directory.CreateDirectory(logsDir);
             _sessionLogActivePath = System.IO.Path.Combine(logsDir, $"session_{DateTime.Now:yyyyMMdd_HHmmss}.log");
-            StatusText.Text = $"Session Log: recording to {System.IO.Path.GetFileName(_sessionLogActivePath)}";
+            StatusText.Text = L10n.CurrentLanguage switch { AppLanguage.Polish => $"Log sesji: nagrywanie do {System.IO.Path.GetFileName(_sessionLogActivePath)}", AppLanguage.German => $"Sitzungsprotokoll: Aufnahme in {System.IO.Path.GetFileName(_sessionLogActivePath)}", AppLanguage.French => $"Journal de session : enregistrement dans {System.IO.Path.GetFileName(_sessionLogActivePath)}", AppLanguage.Spanish => $"Registro de sesión: grabando en {System.IO.Path.GetFileName(_sessionLogActivePath)}", _ => $"Session Log: recording to {System.IO.Path.GetFileName(_sessionLogActivePath)}" };
         }
         else
         {
-            StatusText.Text = "Session Log: stopped";
+            StatusText.Text = L10n.CurrentLanguage switch { AppLanguage.Polish => "Log sesji: zatrzymany", AppLanguage.German => "Sitzungsprotokoll: gestoppt", AppLanguage.French => "Journal de session : arrêté", AppLanguage.Spanish => "Registro de sesión: detenido", _ => "Session Log: stopped" };
         }
     }
 
@@ -2294,5 +2462,19 @@ public partial class MainWindow : FluentWindow
                 root.InvalidateArrange();
             }
         }));
+    }
+
+    private void ToolbarFind_Click(object sender, RoutedEventArgs e)
+    {
+        var activeTabControl = (_splitMode != SplitOrientationMode.None && _activePaneIndex == 2)
+            ? SessionsTabControl2
+            : SessionsTabControl;
+
+        if (activeTabControl.SelectedItem is TabItem { Content: TerminalSessionView tv })
+            tv.ToggleSearchBar();
+        else if (SessionsTabControl.SelectedItem is TabItem { Content: TerminalSessionView tv1 })
+            tv1.ToggleSearchBar();
+        else if (SessionsTabControl2.SelectedItem is TabItem { Content: TerminalSessionView tv2 })
+            tv2.ToggleSearchBar();
     }
 }

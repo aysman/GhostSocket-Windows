@@ -59,7 +59,7 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
             Foreground = DefaultFg,
             BorderThickness = new Thickness(0),
             FontFamily = new FontFamily("Cascadia Code, Consolas, Courier New"),
-            FontSize = 13.5,
+            FontSize = Math.Clamp(GhostSocket.App.Services.AppSettingsStore.Current.TerminalFontSize, 8, 32),
             IsReadOnly = true,
             IsReadOnlyCaretVisible = true,
             IsUndoEnabled = false,
@@ -70,6 +70,9 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
             Padding = new Thickness(12, 10, 12, 10),
             CaretBrush = Brushes.LightGray
         };
+        _terminalBox.ContextMenu = BuildTerminalContextMenu();
+        _terminalBox.PreviewMouseLeftButtonUp += TerminalBox_PreviewMouseLeftButtonUp;
+        _terminalBox.PreviewMouseRightButtonDown += TerminalBox_PreviewMouseRightButtonDown;
 
                 RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -78,6 +81,9 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
         Grid.SetRow(_terminalBox, 1);
         Children.Add(_terminalBox);
         _terminalBox.IsInactiveSelectionHighlightEnabled = true;
+        _terminalBox.SelectionBrush = new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B));
+        _terminalBox.SelectionTextBrush = new SolidColorBrush(Color.FromRgb(0x0F, 0x17, 0x2A));
+        _terminalBox.SelectionOpacity = 0.65;
         BuildSearchBar();
 
         _flushTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
@@ -92,6 +98,38 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
         _terminalBox.PreviewKeyDown += OnTerminalPreviewKeyDown;
         _terminalBox.PreviewTextInput += OnTerminalPreviewTextInput;
         _terminalBox.SizeChanged += OnTerminalSizeChanged;
+        _terminalBox.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => _searchAdorner?.InvalidateVisual()));
+
+        // Keep FlowDocument font size synchronized with _terminalBox on creation.
+        _terminalBox.Document.FontSize = _terminalBox.FontSize;
+
+        // Ctrl + MouseWheel adjusts terminal font size; Ctrl + 0 resets to configured default.
+        PreviewMouseWheel += (_, e) =>
+        {
+            if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
+            double delta = e.Delta > 0 ? 1.0 : -1.0;
+            double newSize = Math.Clamp(_terminalBox.FontSize + delta, 8.0, 32.0);
+            _terminalBox.FontSize = newSize;
+            _terminalBox.Document.FontSize = newSize;
+            e.Handled = true;
+        };
+
+        PreviewKeyDown += (_, e) =>
+        {
+            if ((Keyboard.Modifiers & ModifierKeys.Control) != 0 && e.Key == Key.F)
+            {
+                ToggleSearchBar(true);
+                e.Handled = true;
+                return;
+            }
+            if ((Keyboard.Modifiers & ModifierKeys.Control) != 0 && (e.Key == Key.D0 || e.Key == Key.NumPad0))
+            {
+                double defSize = Math.Clamp(GhostSocket.App.Services.AppSettingsStore.Current.TerminalFontSize, 8, 32);
+                _terminalBox.FontSize = defSize;
+                _terminalBox.Document.FontSize = defSize;
+                e.Handled = true;
+            }
+        };
 
         _transport.DataReceived += OnTransportDataReceived;
         _transport.Disconnected += OnTransportDisconnected;
@@ -109,7 +147,15 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
             }
             catch (Exception ex)
             {
-                EnqueueOutput($"\r\n[Connection error] {ex.Message}\r\n");
+                string errPrefix = L10n.CurrentLanguage switch
+                {
+                    AppLanguage.Polish => "Błąd połączenia",
+                    AppLanguage.German => "Verbindungsfehler",
+                    AppLanguage.French => "Erreur de connexion",
+                    AppLanguage.Spanish => "Error de conexión",
+                    _ => "Connection error"
+                };
+                EnqueueOutput($"\r\n[\x1b[91m{errPrefix}\x1b[0m] {ConnectionErrorFormatter.Format(ex)}\r\n");
             }
         };
     }
@@ -129,7 +175,15 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
 
     private void OnTransportDisconnected(string reason)
     {
-        EnqueueOutput($"\n[Disconnected: {reason}]\n");
+        string discPrefix = L10n.CurrentLanguage switch
+        {
+            AppLanguage.Polish => "Rozłączono",
+            AppLanguage.German => "Getrennt",
+            AppLanguage.French => "Déconnecté",
+            AppLanguage.Spanish => "Desconectado",
+            _ => "Disconnected"
+        };
+        EnqueueOutput($"\n[\x1b[91m{discPrefix}\x1b[0m: {ConnectionErrorFormatter.FormatReason(reason)}]\n");
     }
 
     private void EnqueueOutput(string rawChunk)
@@ -155,8 +209,8 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
         string clean = AnsiEscapeRegex().Replace(chunk, "");
         ProcessText(clean);
         TrimBufferIfNeeded();
-        _terminalBox.ScrollToEnd();
-        if (_terminalBox.IsKeyboardFocused)
+        if (_searchBar.Visibility != Visibility.Visible) _terminalBox.ScrollToEnd();
+        if (_terminalBox.IsKeyboardFocused && _terminalBox.Selection.IsEmpty && _searchBar.Visibility != Visibility.Visible)
             _terminalBox.CaretPosition = _terminalBox.Document.ContentEnd;
     }
 
@@ -425,6 +479,8 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
         VerticalAlignment = VerticalAlignment.Center,
         Margin = new Thickness(4, 0, 8, 0)
     };
+    private System.Windows.Controls.Button? _findBtn;
+    private System.Windows.Controls.Button? _closeSearchBtn;
     private readonly List<(TextPointer Start, TextPointer End)> _matches = new();
     private int _currentMatchIdx = -1;
 
@@ -433,7 +489,7 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
         var sp = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         sp.Children.Add(new TextBlock { Text = "🔍", VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
         _searchBox.ToolTip = L10n.T("Find_Placeholder");
-        _searchBox.TextChanged += (_, _) => RunBufferSearch();
+        _searchBox.TextChanged += (_, _) => { ClearSearchHighlights(); _matches.Clear(); _currentMatchIdx = -1; _matchLabel.Text = ""; };
         _searchBox.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter)
@@ -451,13 +507,13 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
         };
         sp.Children.Add(_searchBox);
 
-        var findBtn = new System.Windows.Controls.Button { Content = L10n.T("Find_Button"), Padding = new Thickness(8, 2, 8, 2), FontSize = 11.5, Margin = new Thickness(0, 0, 6, 0) };
-        findBtn.Click += (_, _) =>
+        _findBtn = new System.Windows.Controls.Button { Padding = new Thickness(8, 2, 8, 2), FontSize = 11.5, Margin = new Thickness(0, 0, 6, 0) };
+        _findBtn.Click += (_, _) =>
         {
             if (_matches.Count == 0) RunBufferSearch();
             else StepMatch(true);
         };
-        sp.Children.Add(findBtn);
+        sp.Children.Add(_findBtn);
 
         _caseCheck.Content = L10n.T("Find_CaseSensitive");
         _caseCheck.Checked += (_, _) => RunBufferSearch();
@@ -474,11 +530,24 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
         nextBtn.Click += (_, _) => { if (_matches.Count == 0) RunBufferSearch(); else StepMatch(true); };
         sp.Children.Add(nextBtn);
 
-        var closeBtn = new System.Windows.Controls.Button { Content = "✕", Padding = new Thickness(6, 1, 6, 1), FontSize = 11, ToolTip = L10n.T("Find_Close"), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
-        closeBtn.Click += (_, _) => ToggleSearchBar(false);
-        sp.Children.Add(closeBtn);
+        _closeSearchBtn = new System.Windows.Controls.Button { Content = "✕", Padding = new Thickness(6, 1, 6, 1), FontSize = 11, Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
+        _closeSearchBtn.Click += (_, _) => ToggleSearchBar(false);
+        sp.Children.Add(_closeSearchBtn);
 
         _searchBar.Child = sp;
+        ApplySearchBarLocalization();
+        L10n.LanguageChanged += () => Dispatcher.Invoke(ApplySearchBarLocalization);
+    }
+
+    private static readonly Brush MatchBgBrush = ThemeBrushes.Argb(0x66, 0xFA, 0xCC, 0x15);
+    private static readonly Brush ActiveMatchBgBrush = ThemeBrushes.Rgb(0xF5, 0x9E, 0x0B);
+    private static readonly Brush ActiveMatchFgBrush = ThemeBrushes.Rgb(0x0F, 0x17, 0x2A);
+    private readonly List<(TextRange Range, object? OriginalFg)> _highlightedRanges = new();
+
+        private void ClearSearchHighlights()
+    {
+        _highlightedRanges.Clear();
+        _searchAdorner?.Update(Array.Empty<(TextPointer, TextPointer)>(), -1);
     }
 
     public void ToggleSearchBar(bool? forceState = null)
@@ -487,10 +556,12 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
         _searchBar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (show)
         {
-            Dispatcher.BeginInvoke(() => { _searchBox.Focus(); _searchBox.SelectAll(); if (!string.IsNullOrEmpty(_searchBox.Text)) RunBufferSearch(); });
+            ApplySearchBarLocalization();
+            Dispatcher.BeginInvoke(() => { _searchBox.Focus(); _searchBox.SelectAll(); if (!string.IsNullOrEmpty(_searchBox.Text)) { _searchBox.SelectAll(); } });
         }
         else
         {
+            ClearSearchHighlights();
             _matches.Clear();
             _currentMatchIdx = -1;
             _matchLabel.Text = "";
@@ -501,6 +572,7 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
     private void RunBufferSearch()
     {
         _matches.Clear();
+        _highlightedRanges.Clear();
         _currentMatchIdx = -1;
         string q = _searchBox.Text;
         if (string.IsNullOrEmpty(q))
@@ -531,12 +603,14 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
 
         if (_matches.Count == 0)
         {
-            _matchLabel.Text = L10n.T("Find_NoMatches");
+            _matchLabel.Text = L10n.CurrentLanguage switch { AppLanguage.Polish => "Brak wyników", AppLanguage.German => "Keine Treffer", AppLanguage.French => "Aucun résultat", AppLanguage.Spanish => "Sin resultados", _ => "No matches" };
             return;
         }
 
         _currentMatchIdx = 0;
-        SelectMatch(_currentMatchIdx);
+        EnsureSearchAdorner();
+        _searchAdorner?.Update(_matches, _currentMatchIdx);
+        SelectMatch(_currentMatchIdx, focusTerminal: false);
     }
 
     private void StepMatch(bool forward)
@@ -545,17 +619,26 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
         _currentMatchIdx = forward
             ? (_currentMatchIdx + 1) % _matches.Count
             : (_currentMatchIdx - 1 + _matches.Count) % _matches.Count;
-        SelectMatch(_currentMatchIdx);
+        SelectMatch(_currentMatchIdx, focusTerminal: true);
     }
 
-    private void SelectMatch(int idx)
+    private void SelectMatch(int idx, bool focusTerminal = false)
     {
+        if (idx < 0 || idx >= _matches.Count) return;
         var (start, end) = _matches[idx];
         _matchLabel.Text = $"{idx + 1}/{_matches.Count}";
+        EnsureSearchAdorner();
+        _searchAdorner?.Update(_matches, idx);
+
+        // Przenieś zaznaczenie i przewiń widok do znalezionego fragmentu
+        if (focusTerminal) _terminalBox.Focus();
         _terminalBox.Selection.Select(start, end);
         var rect = start.GetCharacterRect(LogicalDirection.Forward);
         if (!rect.IsEmpty)
-            _terminalBox.ScrollToVerticalOffset(_terminalBox.VerticalOffset + rect.Top - (_terminalBox.ViewportHeight / 2));
+        {
+            double targetOffset = Math.Max(0, _terminalBox.VerticalOffset + rect.Top - (_terminalBox.ViewportHeight / 2));
+            _terminalBox.ScrollToVerticalOffset(targetOffset);
+        }
         (start.Parent as FrameworkContentElement)?.BringIntoView();
     }
 
@@ -625,5 +708,268 @@ public sealed partial class TerminalSessionView : Grid, IDisposable
         InvalidateMeasure();
         InvalidateArrange();
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(FocusTerminal));
+    }
+
+    private ContextMenu BuildTerminalContextMenu()
+    {
+        static string Tr(string pl, string en, string de, string fr, string es) =>
+            L10n.CurrentLanguage switch
+            {
+                AppLanguage.Polish => pl,
+                AppLanguage.German => de,
+                AppLanguage.French => fr,
+                AppLanguage.Spanish => es,
+                _ => en
+            };
+
+        string GetAllBufferText()
+        {
+            var range = new TextRange(_terminalBox.Document.ContentStart, _terminalBox.Document.ContentEnd);
+            return range.Text;
+        }
+
+        void ClearAllBuffer()
+        {
+            _paragraph.Inlines.Clear();
+            _currentLine.Clear();
+            _currentLineInlineStartIndex = 0;
+        }
+
+        var menu = new ContextMenu();
+
+        var copyItem = new MenuItem { Header = Tr("Kopiuj", "Copy", "Kopieren", "Copier", "Copiar") };
+        copyItem.Click += (_, _) =>
+        {
+            var sel = _terminalBox.Selection?.Text;
+            if (!string.IsNullOrEmpty(sel))
+                System.Windows.Clipboard.SetText(sel);
+        };
+
+        var pasteItem = new MenuItem { Header = Tr("Wklej", "Paste", "Einfügen", "Coller", "Pegar") };
+        pasteItem.Click += (_, _) =>
+        {
+            if (System.Windows.Clipboard.ContainsText())
+            {
+                var pasteTxt = System.Windows.Clipboard.GetText();
+                _transport.SendText(pasteTxt);
+                UserInputSent?.Invoke(pasteTxt);
+            }
+        };
+
+        var copyAllItem = new MenuItem { Header = Tr("Kopiuj wszystko", "Copy All", "Alles kopieren", "Tout copier", "Copiar todo") };
+        copyAllItem.Click += (_, _) =>
+        {
+            var all = GetAllBufferText();
+            if (!string.IsNullOrEmpty(all))
+                System.Windows.Clipboard.SetText(all);
+        };
+
+        var clearScrollbackItem = new MenuItem { Header = Tr("Wyczyść historię przewijania", "Clear Scrollback", "Verlauf leeren", "Effacer l'historique", "Limpiar historial") };
+        clearScrollbackItem.Click += (_, _) =>
+        {
+            ClearAllBuffer();
+            _terminalBox.ScrollToEnd();
+        };
+
+        var clearScreenItem = new MenuItem { Header = Tr("Wyczyść ekran", "Clear Screen", "Bildschirm leeren", "Effacer l'écran", "Limpiar pantalla") };
+        clearScreenItem.Click += (_, _) =>
+        {
+            ClearAllBuffer();
+            _terminalBox.ScrollToHome();
+        };
+
+        var findItem = new MenuItem
+        {
+            Header = Tr("Znajdź...", "Find...", "Suchen...", "Rechercher...", "Buscar..."),
+            InputGestureText = "Ctrl+F"
+        };
+        findItem.Click += (_, _) => ToggleSearchBar(true);
+
+        var clearAllItem = new MenuItem { Header = Tr("Wyczyść wszystko", "Clear All", "Alles leeren", "Tout effacer", "Limpiar todo") };
+        clearAllItem.Click += (_, _) =>
+        {
+            ClearAllBuffer();
+            _terminalBox.ScrollToEnd();
+        };
+
+        menu.Opened += (_, _) =>
+        {
+            var hasSelection = !string.IsNullOrEmpty(_terminalBox.Selection?.Text);
+            var hasClipboard = System.Windows.Clipboard.ContainsText();
+            var hasBuffer    = !string.IsNullOrEmpty(GetAllBufferText().Trim());
+
+            copyItem.Header = Tr("Kopiuj", "Copy", "Kopieren", "Copier", "Copiar");
+            copyItem.IsEnabled = hasSelection;
+
+            pasteItem.Header = Tr("Wklej", "Paste", "Einfügen", "Coller", "Pegar");
+            pasteItem.IsEnabled = hasClipboard;
+
+            copyAllItem.Header = Tr("Kopiuj wszystko", "Copy All", "Alles kopieren", "Tout copier", "Copiar todo");
+            copyAllItem.IsEnabled = hasBuffer;
+
+            findItem.Header = Tr("Znajdź...", "Find...", "Suchen...", "Rechercher...", "Buscar...");
+
+            clearScrollbackItem.Header = Tr("Wyczyść historię przewijania", "Clear Scrollback", "Verlauf leeren", "Effacer l'historique", "Limpiar historial");
+            clearScreenItem.Header = Tr("Wyczyść ekran", "Clear Screen", "Bildschirm leeren", "Effacer l'écran", "Limpiar pantalla");
+            clearAllItem.Header = Tr("Wyczyść wszystko", "Clear All", "Alles leeren", "Tout effacer", "Limpiar todo");
+        };
+
+        menu.Items.Add(copyItem);
+        menu.Items.Add(pasteItem);
+        menu.Items.Add(copyAllItem);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(findItem);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(clearScrollbackItem);
+        menu.Items.Add(clearScreenItem);
+        menu.Items.Add(clearAllItem);
+        return menu;
+    }
+
+
+    private string _lastAutoCopiedText = string.Empty;
+
+    private void TerminalBox_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        // Copy-on-select wyłącznie po fizycznym zaznaczeniu myszą (puszczenie LPM).
+        // Powrót z innej aplikacji (GotFocus) lub zmiana fokusu NIE nadpisują schowka.
+        var selected = _terminalBox.Selection?.Text;
+        if (!string.IsNullOrEmpty(selected) && selected != _lastAutoCopiedText)
+        {
+            try
+            {
+                System.Windows.Clipboard.SetText(selected);
+                _lastAutoCopiedText = selected;
+            }
+            catch
+            {
+                // Ignoruj chwilową blokadę schowka systemowego
+            }
+        }
+        else if (string.IsNullOrEmpty(selected))
+        {
+            _lastAutoCopiedText = string.Empty;
+        }
+    }
+
+    private void TerminalBox_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        // Nie pozwól RichTextBox skasować aktywnego zaznaczenia przy kliknięciu PPM.
+        if (!string.IsNullOrEmpty(_terminalBox.Selection?.Text))
+        {
+            e.Handled = true;
+            if (_terminalBox.ContextMenu is { } menu)
+            {
+                menu.PlacementTarget = _terminalBox;
+                menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+                menu.IsOpen = true;
+            }
+        }
+    }
+
+
+    private SearchHighlightAdorner? _searchAdorner;
+
+    private void EnsureSearchAdorner()
+    {
+        if (_searchAdorner is not null) return;
+        var layer = AdornerLayer.GetAdornerLayer(_terminalBox);
+        if (layer is null) return;
+        _searchAdorner = new SearchHighlightAdorner(_terminalBox);
+        layer.Add(_searchAdorner);
+    }
+
+    private sealed class SearchHighlightAdorner : Adorner
+    {
+        private static readonly Brush AllMatchBrush = new SolidColorBrush(Color.FromArgb(0x55, 0xFA, 0xCC, 0x15));
+        private static readonly Brush ActiveMatchBrush = new SolidColorBrush(Color.FromArgb(0x88, 0xF5, 0x9E, 0x0B));
+        private static readonly System.Windows.Media.Pen ActiveMatchPen = new(new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B)), 1.0);
+
+        private readonly List<(TextPointer Start, TextPointer End)> _items = new();
+        private int _activeIndex = -1;
+
+        static SearchHighlightAdorner()
+        {
+            AllMatchBrush.Freeze();
+            ActiveMatchBrush.Freeze();
+            ActiveMatchPen.Freeze();
+        }
+
+        public SearchHighlightAdorner(UIElement adornedElement) : base(adornedElement)
+        {
+            IsHitTestVisible = false;
+        }
+
+        public void Update(IReadOnlyList<(TextPointer Start, TextPointer End)> matches, int activeIndex)
+        {
+            _items.Clear();
+            _items.AddRange(matches);
+            _activeIndex = activeIndex;
+            InvalidateVisual();
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            base.OnRender(dc);
+            if (_items.Count == 0 || AdornedElement is not RichTextBox rtb) return;
+
+            var bounds = new Rect(0, 0, rtb.ActualWidth, rtb.ActualHeight);
+            dc.PushClip(new RectangleGeometry(bounds));
+
+            for (int i = 0; i < _items.Count; i++)
+            {
+                var (start, end) = _items[i];
+                try
+                {
+                    var rStart = start.GetCharacterRect(LogicalDirection.Forward);
+                    var rEnd = end.GetCharacterRect(LogicalDirection.Backward);
+                    if (rStart.IsEmpty || rEnd.IsEmpty) continue;
+
+                    // Rysuj tylko trafienia mieszczące się w widocznym obszarze
+                    if (rStart.Bottom < 0 || rStart.Top > bounds.Height) continue;
+
+                    var rect = new Rect(
+                        new System.Windows.Point(Math.Min(rStart.Left, rEnd.Left), Math.Min(rStart.Top, rEnd.Top)),
+                        new System.Windows.Point(Math.Max(rStart.Right, rEnd.Right), Math.Max(rStart.Bottom, rEnd.Bottom)));
+
+                    if (rect.Width <= 0 || rect.Height <= 0) continue;
+
+                    if (i == _activeIndex)
+                        dc.DrawRectangle(ActiveMatchBrush, ActiveMatchPen, rect);
+                    else
+                        dc.DrawRectangle(AllMatchBrush, null, rect);
+                }
+                catch
+                {
+                    // Ignoruj nieaktualny TextPointer przy dynamicznym dopisywaniu logów
+                }
+            }
+
+            dc.Pop();
+        }
+    }
+
+
+    private void ApplySearchBarLocalization()
+    {
+        static string Tr(string en, string pl, string de, string fr, string es) =>
+            L10n.CurrentLanguage switch
+            {
+                AppLanguage.Polish => pl,
+                AppLanguage.German => de,
+                AppLanguage.French => fr,
+                AppLanguage.Spanish => es,
+                _ => en
+            };
+
+        _searchBox.ToolTip = Tr("Find in buffer...", "Szukaj w buforze...", "Im Puffer suchen...", "Rechercher dans le tampon...", "Buscar en el búfer...");
+        if (_findBtn is not null)
+            _findBtn.Content = Tr("Find", "Szukaj", "Suchen", "Rechercher", "Buscar");
+        _caseCheck.Content = Tr("Match case", "Wielkość liter", "Groß-/Kleinschreibung", "Respecter la casse", "Coincidir mayús./minús.");
+        if (_closeSearchBtn is not null)
+            _closeSearchBtn.ToolTip = Tr("Close (Esc)", "Zamknij (Esc)", "Schließen (Esc)", "Fermer (Esc)", "Cerrar (Esc)");
+
+        if (_matches.Count == 0 && !string.IsNullOrEmpty(_matchLabel.Text))
+            _matchLabel.Text = Tr("No matches", "Brak wyników", "Keine Treffer", "Aucun résultat", "Sin resultados");
     }
 }

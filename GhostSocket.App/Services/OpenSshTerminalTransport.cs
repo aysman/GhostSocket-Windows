@@ -131,7 +131,14 @@ public sealed class OpenSshTerminalTransport : ITerminalTransport
 
         _process = Process.Start(psi) ?? throw new InvalidOperationException($"Nie udało się uruchomić {fileName}.");
         _process.EnableRaisingEvents = true;
-        _process.Exited += (_, _) => Disconnected?.Invoke($"Proces {exeName} zakończony.");
+        _process.Exited += (_, _) => Disconnected?.Invoke(L10n.CurrentLanguage switch
+        {
+            AppLanguage.Polish => $"Proces {exeName} zakończony.",
+            AppLanguage.German => $"Prozess {exeName} beendet.",
+            AppLanguage.French => $"Processus {exeName} terminé.",
+            AppLanguage.Spanish => $"Proceso {exeName} finalizado.",
+            _ => $"Process {exeName} exited."
+        });
 
         _readCts = new CancellationTokenSource();
         _ = Task.Run(() => ReadLoopAsync(_process.StandardOutput, _readCts.Token), _readCts.Token);
@@ -155,7 +162,7 @@ public sealed class OpenSshTerminalTransport : ITerminalTransport
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            DataReceived?.Invoke($"\r\n[OpenSSH error] {ex.Message}\r\n");
+            DataReceived?.Invoke($"\r\n[OpenSSH error] {ConnectionErrorFormatter.Format(ex)}\r\n");
         }
     }
 

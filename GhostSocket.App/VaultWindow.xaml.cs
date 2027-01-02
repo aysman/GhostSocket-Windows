@@ -1,4 +1,5 @@
 using System;
+using GhostSocket.App.Services;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -19,8 +20,7 @@ public partial class VaultWindow : FluentWindow
     public VaultWindow()
     {
         InitializeComponent();
-        Width = Math.Max(720, SystemParameters.WorkArea.Width * 0.48);
-        Height = Math.Max(480, SystemParameters.WorkArea.Height * 0.52);
+        // Size is defined in VaultWindow.xaml (Width=820, Height=520).
 
         PreviewKeyDown += (_, e) =>
         {
@@ -38,8 +38,8 @@ public partial class VaultWindow : FluentWindow
         var vault = VaultStore.Shared;
         if (vault.IsLocked)
         {
-            VaultStatusTitle.Text = "🔒 Vault Locked";
-            VaultStatusSub.Text = "Protected by Master Password AES-256-GCM + Windows DPAPI";
+            VaultStatusTitle.Text = L10n.CurrentLanguage switch { AppLanguage.Polish => "🔒 Magazyn zablokowany", AppLanguage.German => "🔒 Tresor gesperrt", AppLanguage.French => "🔒 Coffre verrouillé", AppLanguage.Spanish => "🔒 Bóveda bloqueada", _ => "🔒 Vault Locked" };
+            VaultStatusSub.Text = L10n.CurrentLanguage switch { AppLanguage.Polish => "Chronione hasłem głównym AES-256-GCM + Windows DPAPI", AppLanguage.German => "Geschützt durch Master-Passwort AES-256-GCM + Windows DPAPI", AppLanguage.French => "Protégé par mot de passe principal AES-256-GCM + Windows DPAPI", AppLanguage.Spanish => "Protegido por contraseña maestra AES-256-GCM + Windows DPAPI", _ => "Protected by Master Password AES-256-GCM + Windows DPAPI" };
             LockUnlockBtn.Visibility = Visibility.Collapsed;
             MasterPassBtn.Visibility = Visibility.Collapsed;
             UnlockPanel.Visibility = Visibility.Visible;
@@ -49,14 +49,14 @@ public partial class VaultWindow : FluentWindow
 
         UnlockPanel.Visibility = Visibility.Collapsed;
         VaultContentGrid.Visibility = Visibility.Visible;
-        VaultStatusTitle.Text = "🔓 Vault Unlocked";
+        VaultStatusTitle.Text = L10n.CurrentLanguage switch { AppLanguage.Polish => "🔓 Magazyn odblokowany", AppLanguage.German => "🔓 Tresor entsperrt", AppLanguage.French => "🔓 Coffre déverrouillé", AppLanguage.Spanish => "🔓 Bóveda desbloqueada", _ => "🔓 Vault Unlocked" };
         VaultStatusSub.Text = vault.HasMasterPassword
             ? "Dual protection: Windows DPAPI + Master Password (PBKDF2-SHA256 210k)"
             : "Protected by Windows DPAPI (Current Windows user account)";
 
         LockUnlockBtn.Visibility = vault.HasMasterPassword ? Visibility.Visible : Visibility.Collapsed;
         MasterPassBtn.Visibility = Visibility.Visible;
-        MasterPassBtn.Content = vault.HasMasterPassword ? "Remove Master Password" : "Set Master Password";
+        MasterPassBtn.Content = vault.HasMasterPassword ? L10n.CurrentLanguage switch { AppLanguage.Polish => "Usuń hasło główne", AppLanguage.German => "Master-Passwort entfernen", AppLanguage.French => "Supprimer le mot de passe principal", AppLanguage.Spanish => "Eliminar contraseña maestra", _ => "Remove Master Password" } : L10n.CurrentLanguage switch { AppLanguage.Polish => "Ustaw hasło główne", AppLanguage.German => "Master-Passwort festlegen", AppLanguage.French => "Définir le mot de passe principal", AppLanguage.Spanish => "Establecer contraseña maestra", _ => "Set Master Password" };
 
         CredList.Items.Clear();
         foreach (var c in vault.Credentials)
@@ -105,7 +105,7 @@ public partial class VaultWindow : FluentWindow
         string name = CredNameBox.Text.Trim();
         if (string.IsNullOrEmpty(name))
         {
-            System.Windows.MessageBox.Show("Please enter an entry name.", "Credential Vault");
+            DarkDialogWindow.Show(this, L10n.CurrentLanguage switch { AppLanguage.Polish => "Magazyn haseł", AppLanguage.German => "Anmeldeinformations-Tresor", AppLanguage.French => "Coffre d'identifiants", AppLanguage.Spanish => "Bóveda de credenciales", _ => "Credential Vault" }, L10n.CurrentLanguage switch { AppLanguage.Polish => "Podaj nazwę wpisu.", AppLanguage.German => "Bitte einen Eintragsnamen eingeben.", AppLanguage.French => "Veuillez saisir un nom d'entrée.", AppLanguage.Spanish => "Introduce un nombre de entrada.", _ => "Please enter an entry name." });
             return;
         }
 
@@ -146,7 +146,7 @@ public partial class VaultWindow : FluentWindow
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(ex.Message, "Unlock Failed", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+            DarkDialogWindow.Show(this, L10n.CurrentLanguage switch { AppLanguage.Polish => "Odblokowanie nie powiodło się", AppLanguage.German => "Entsperren fehlgeschlagen", AppLanguage.French => "Échec du déverrouillage", AppLanguage.Spanish => "Error al desbloquear", _ => "Unlock Failed" }, ex.Message);
         }
     }
 
@@ -174,7 +174,7 @@ public partial class VaultWindow : FluentWindow
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(ex.Message, "Credential Vault", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+            DarkDialogWindow.Show(this, L10n.CurrentLanguage switch { AppLanguage.Polish => "Magazyn haseł", AppLanguage.German => "Anmeldeinformations-Tresor", AppLanguage.French => "Coffre d'identifiants", AppLanguage.Spanish => "Bóveda de credenciales", _ => "Credential Vault" }, ex.Message);
         }
     }
 
@@ -189,7 +189,7 @@ public partial class VaultWindow : FluentWindow
             if (result.Status == GhostSocket.App.Services.WindowsHelloStatus.Verified)
             {
                 if (UnlockPanel is not null) UnlockPanel.Visibility = Visibility.Collapsed;
-                if (VaultStatusTitle is not null) VaultStatusTitle.Text = "Vault Unlocked (Windows Hello)";
+                if (VaultStatusTitle is not null) VaultStatusTitle.Text = L10n.CurrentLanguage switch { AppLanguage.Polish => "Magazyn odblokowany (Windows Hello)", AppLanguage.German => "Tresor entsperrt (Windows Hello)", AppLanguage.French => "Coffre déverrouillé (Windows Hello)", AppLanguage.Spanish => "Bóveda desbloqueada (Windows Hello)", _ => "Vault Unlocked (Windows Hello)" };
             }
             else
             {

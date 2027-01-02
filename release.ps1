@@ -96,6 +96,12 @@ Write-Host "==> Znaleziono Inno Setup: $Iscc" -ForegroundColor Cyan
 $rawCsproj = Get-Content $ProjPath -Raw
 if ($rawCsproj -match '<Version>[^<]*</Version>') {
     $rawCsproj = [regex]::Replace($rawCsproj, '<Version>[^<]*</Version>', "<Version>$NewVer</Version>", 1)
+    if ($rawCsproj -match '<AssemblyVersion>[^<]*</AssemblyVersion>') {
+        $rawCsproj = [regex]::Replace($rawCsproj, '<AssemblyVersion>[^<]*</AssemblyVersion>', "<AssemblyVersion>$NewVer.0</AssemblyVersion>", 1)
+    }
+    if ($rawCsproj -match '<FileVersion>[^<]*</FileVersion>') {
+        $rawCsproj = [regex]::Replace($rawCsproj, '<FileVersion>[^<]*</FileVersion>', "<FileVersion>$NewVer.0</FileVersion>", 1)
+    }
 } else {
     $rawCsproj = [regex]::Replace($rawCsproj, '(<PropertyGroup[^>]*>)', "`$1`r`n    <Version>$NewVer</Version>", 1)
 }

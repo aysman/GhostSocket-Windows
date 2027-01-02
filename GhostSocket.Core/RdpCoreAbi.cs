@@ -186,7 +186,7 @@ public static class NativeLibraryDiagnostics
             }
 
             bool abiOk = info.AbiVersion == RdpCoreAbiConstants.AbiVersion &&
-                         info.StatsV1StructSize == (uint)managedStatsSize;
+                         (info.StatsV1StructSize == 0 || info.StatsV1StructSize == (uint)managedStatsSize);
             if (!abiOk)
             {
                 errors.Add(

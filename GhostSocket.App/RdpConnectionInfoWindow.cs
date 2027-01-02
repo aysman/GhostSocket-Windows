@@ -1,4 +1,5 @@
 using System;
+using GhostSocket.App.Services;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -129,7 +130,7 @@ public sealed class RdpConnectionInfoWindow : Window
         }
         catch (Exception ex)
         {
-            _textBox.Text = $"Błąd odświeżania diagnostyki RDP: {ex.Message}";
+            _textBox.Text = L10n.CurrentLanguage switch { AppLanguage.Polish => $"Błąd odświeżania diagnostyki RDP: {ex.Message}", AppLanguage.German => $"Fehler beim Aktualisieren der RDP-Diagnose: {ex.Message}", AppLanguage.French => $"Erreur lors de l'actualisation du diagnostic RDP : {ex.Message}", AppLanguage.Spanish => $"Error al actualizar el diagnóstico RDP: {ex.Message}", _ => $"RDP diagnostics refresh error: {ex.Message}" };
         }
     }
 }

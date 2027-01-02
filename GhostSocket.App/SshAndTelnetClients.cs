@@ -1,4 +1,5 @@
 using System;
+using GhostSocket.App.Services;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -142,7 +143,7 @@ public sealed class SshSessionClient : ITerminalTransport
                 string dialHost = i == 0 ? hop.Host : "127.0.0.1";
                 int dialPort = i == 0 ? hopPort : prevBoundPort;
 
-                DataReceived?.Invoke($"\x1b[90m[JumpHost {i + 1}/{_jumpHops.Count}] Connecting to {hop.Spec}...\x1b[0m\r\n");
+                DataReceived?.Invoke($"\x1b[90m[JumpHost {i + 1}/{_jumpHops.Count}] " + (L10n.CurrentLanguage switch { AppLanguage.Polish => $"Łączenie z {hop.Spec}...", AppLanguage.German => $"Verbinde mit {hop.Spec}...", AppLanguage.French => $"Connexion à {hop.Spec}...", AppLanguage.Spanish => $"Conectando a {hop.Spec}...", _ => $"Connecting to {hop.Spec}..." }) + "\x1b[0m\r\n");
                 var hopClient = CreateSshClient(dialHost, dialPort, hop.User, hop.Password, hop.PrivateKeyPath, hop.Host, hopPort);
                 hopClient.Connect();
                 _jumpClients.Add(hopClient);
@@ -162,9 +163,9 @@ public sealed class SshSessionClient : ITerminalTransport
             string targetDialHost = _jumpHops.Count == 0 ? _host : "127.0.0.1";
             int targetDialPort = _jumpHops.Count == 0 ? _port : prevBoundPort;
 
-            DataReceived?.Invoke($"\x1b[90m[SSH] Connecting to {_username}@{_host}:{_port}...\x1b[0m\r\n");
+            DataReceived?.Invoke("\x1b[90m[SSH] " + (L10n.CurrentLanguage switch { AppLanguage.Polish => $"Łączenie z {_username}@{_host}:{_port}...", AppLanguage.German => $"Verbinde mit {_username}@{_host}:{_port}...", AppLanguage.French => $"Connexion à {_username}@{_host}:{_port}...", AppLanguage.Spanish => $"Conectando a {_username}@{_host}:{_port}...", _ => $"Connecting to {_username}@{_host}:{_port}..." }) + "\x1b[0m\r\n");
             var client = CreateSshClient(targetDialHost, targetDialPort, _username, _password, _privateKeyPath, _host, _port);
-            client.ErrorOccurred += (_, e) => Disconnected?.Invoke(e.Exception.Message);
+            client.ErrorOccurred += (_, e) => Disconnected?.Invoke(ConnectionErrorFormatter.Format(e.Exception));
             client.Connect();
             _targetClient = client;
 
@@ -191,12 +192,12 @@ public sealed class SshSessionClient : ITerminalTransport
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            Disconnected?.Invoke(ex.Message);
+            Disconnected?.Invoke(ConnectionErrorFormatter.Format(ex));
         }
         finally
         {
             if (!ct.IsCancellationRequested)
-                Disconnected?.Invoke("Session closed");
+                Disconnected?.Invoke(ConnectionErrorFormatter.FormatReason("Session closed"));
         }
     }
 
@@ -258,7 +259,7 @@ public sealed class TelnetSessionClient : ITerminalTransport
 
     public async Task ConnectAsync(CancellationToken ct = default)
     {
-        DataReceived?.Invoke($"\x1b[90m[Telnet] Connecting to {_host}:{_port}...\x1b[0m\r\n");
+        DataReceived?.Invoke("\x1b[90m[Telnet] " + (L10n.CurrentLanguage switch { AppLanguage.Polish => $"Łączenie z {_host}:{_port}...", AppLanguage.German => $"Verbinde mit {_host}:{_port}...", AppLanguage.French => $"Connexion à {_host}:{_port}...", AppLanguage.Spanish => $"Conectando a {_host}:{_port}...", _ => $"Connecting to {_host}:{_port}..." }) + "\x1b[0m\r\n");
         _tcp = new TcpClient();
         await _tcp.ConnectAsync(_host, _port, ct);
         _stream = _tcp.GetStream();
@@ -311,10 +312,10 @@ public sealed class TelnetSessionClient : ITerminalTransport
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            Disconnected?.Invoke(ex.Message);
+            Disconnected?.Invoke(ConnectionErrorFormatter.Format(ex));
             return;
         }
-        Disconnected?.Invoke("Telnet connection closed.");
+        Disconnected?.Invoke(ConnectionErrorFormatter.FormatReason("Telnet connection closed."));
     }
 
     public void SendText(string text)

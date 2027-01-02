@@ -18,7 +18,7 @@ public partial class NodeEditorWindow : FluentWindow
     private readonly int _kdfIterations;
     private readonly List<MRNGNode> _allNodes;
 
-    private enum CredSourceKind { None, Custom, VaultEntry }
+    private enum CredSourceKind { None, Custom, VaultEntry, CreateInVault }
 
     private sealed record CredSourceChoice(CredSourceKind Kind, Guid? VaultId, string Label)
     {
@@ -33,6 +33,7 @@ public partial class NodeEditorWindow : FluentWindow
     public NodeEditorWindow(MRNGNode node, IEnumerable<MRNGNode> allNodes, string xmlPassword, int kdfIterations)
     {
         InitializeComponent();
+        ApplyNodeEditorExtraLocalization();
         _node = node;
         _xmlPassword = xmlPassword;
         _kdfIterations = kdfIterations;
@@ -150,6 +151,7 @@ public partial class NodeEditorWindow : FluentWindow
             CredSourceCombo.Items.Add(new CredSourceChoice(CredSourceKind.VaultEntry, cred.Id, $"🔑 {cred.Name} ({cred.Username})"));
             OobVaultCombo.Items.Add(new CredSourceChoice(CredSourceKind.VaultEntry, cred.Id, $"🔑 {cred.Name} ({cred.Username})"));
         }
+        CredSourceCombo.Items.Add(new CredSourceChoice(CredSourceKind.CreateInVault, null, L10n.CurrentLanguage switch { AppLanguage.Polish => "➕ Nowe poświadczenie w magazynie...", AppLanguage.German => "➕ Neue Zugangsdaten im Tresor...", AppLanguage.French => "➕ Nouvel identifiant dans le coffre...", AppLanguage.Spanish => "➕ Nueva credencial en la bóveda...", _ => "➕ New credential in Vault..." }));
 
         string rawUser = node.Attributes.GetValueOrDefault("Username") ?? "";
         string rawDomain = node.Attributes.GetValueOrDefault("Domain") ?? "";
@@ -344,8 +346,10 @@ public partial class NodeEditorWindow : FluentWindow
         LblDomain.Text = L10n.T("Ed_Domain");
         LblPassword.Text = L10n.T("Ed_Password");
 
+        InheritPanelCheck.Content = L10n.T("Ed_Inherit");
         InheritProtocolCheck.Content = L10n.T("Ed_Inherit");
         InheritPortCheck.Content = L10n.T("Ed_Inherit");
+        InheritSharedFolderCheck.Content = L10n.T("Ed_Inherit");
         InheritCredCheck.Content = L10n.T("Ed_Inherit");
         InheritOobCheck.Content = L10n.T("Ed_Inherit");
         InheritGatewayCheck.Content = L10n.T("Ed_Inherit");
@@ -407,7 +411,37 @@ public partial class NodeEditorWindow : FluentWindow
     }
 
     private void InheritCredCheck_Changed(object sender, RoutedEventArgs e) => UpdateCredentialSourceState();
-    private void CredSourceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateCredentialSourceState();
+    private void CredSourceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (CredSourceCombo.SelectedItem is CredSourceChoice choice && choice.Kind == CredSourceKind.CreateInVault)
+        {
+            var beforeIds = VaultStore.Shared.Credentials.Select(c => c.Id).ToHashSet();
+            var vaultWin = new VaultWindow { Owner = this };
+            vaultWin.ShowDialog();
+
+            // Refresh Vault entries in CredSourceCombo and auto-select the newly created entry if any.
+            var newCred = VaultStore.Shared.Credentials.FirstOrDefault(c => !beforeIds.Contains(c.Id));
+            var toRemove = CredSourceCombo.Items.OfType<CredSourceChoice>()
+                .Where(x => x.Kind is CredSourceKind.VaultEntry or CredSourceKind.CreateInVault)
+                .ToList();
+            foreach (var item in toRemove) CredSourceCombo.Items.Remove(item);
+
+            foreach (var cred in VaultStore.Shared.Credentials)
+                CredSourceCombo.Items.Add(new CredSourceChoice(CredSourceKind.VaultEntry, cred.Id, $"🔑 {cred.Name} ({cred.Username})"));
+            CredSourceCombo.Items.Add(new CredSourceChoice(CredSourceKind.CreateInVault, null, L10n.CurrentLanguage switch { AppLanguage.Polish => "➕ Nowe poświadczenie w magazynie...", AppLanguage.German => "➕ Neue Zugangsdaten im Tresor...", AppLanguage.French => "➕ Nouvel identifiant dans le coffre...", AppLanguage.Spanish => "➕ Nueva credencial en la bóveda...", _ => "➕ New credential in Vault..." }));
+
+            if (newCred is not null)
+            {
+                CredSourceCombo.SelectedItem = CredSourceCombo.Items.OfType<CredSourceChoice>()
+                    .FirstOrDefault(x => x.Kind == CredSourceKind.VaultEntry && x.VaultId == newCred.Id);
+            }
+            else
+            {
+                CredSourceCombo.SelectedIndex = 0;
+            }
+        }
+        UpdateCredentialSourceState();
+    }
 
     private void UpdateCredentialSourceState()
     {
@@ -610,7 +644,7 @@ public partial class NodeEditorWindow : FluentWindow
                     string? encrypted = MRNGCrypto.Encrypt(plainPass, _xmlPassword, _kdfIterations);
                     if (encrypted is null)
                     {
-                        DarkDialogWindow.Show(this, "Encryption Error", "Could not encrypt password. Existing password was not overwritten.");
+                        DarkDialogWindow.Show(this, L10n.CurrentLanguage switch { AppLanguage.Polish => "Błąd szyfrowania", AppLanguage.German => "Verschlüsselungsfehler", AppLanguage.French => "Erreur de chiffrement", AppLanguage.Spanish => "Error de cifrado", _ => "Encryption Error" }, L10n.CurrentLanguage switch { AppLanguage.Polish => "Nie udało się zaszyfrować hasła. Istniejące hasło nie zostało nadpisane.", AppLanguage.German => "Passwort konnte nicht verschlüsselt werden. Vorhandenes Passwort wurde nicht überschrieben.", AppLanguage.French => "Impossible de chiffrer le mot de passe. Le mot de passe existant n'a pas été écrasé.", AppLanguage.Spanish => "No se pudo cifrar la contraseña. La contraseña existente no se sobrescribió.", _ => "Could not encrypt password. Existing password was not overwritten." });
                         return;
                     }
                     _node.SetAttribute("Password", encrypted);
@@ -650,7 +684,7 @@ public partial class NodeEditorWindow : FluentWindow
                     string? encOob = MRNGCrypto.Encrypt(oobPlain, _xmlPassword, _kdfIterations);
                     if (encOob is null)
                     {
-                        DarkDialogWindow.Show(this, "Encryption Error", "Could not encrypt OOB password. Existing password was not overwritten.");
+                        DarkDialogWindow.Show(this, L10n.CurrentLanguage switch { AppLanguage.Polish => "Błąd szyfrowania", AppLanguage.German => "Verschlüsselungsfehler", AppLanguage.French => "Erreur de chiffrement", AppLanguage.Spanish => "Error de cifrado", _ => "Encryption Error" }, L10n.CurrentLanguage switch { AppLanguage.Polish => "Nie udało się zaszyfrować hasła OOB. Istniejące hasło nie zostało nadpisane.", AppLanguage.German => "OOB-Passwort konnte nicht verschlüsselt werden. Vorhandenes Passwort wurde nicht überschrieben.", AppLanguage.French => "Impossible de chiffrer le mot de passe OOB. Le mot de passe existant n'a pas été écrasé.", AppLanguage.Spanish => "No se pudo cifrar la contraseña OOB. La contraseña existente no se sobrescribió.", _ => "Could not encrypt OOB password. Existing password was not overwritten." });
                         return;
                     }
                     _node.SetAttribute("NXTOOBPassword", encOob);
@@ -667,7 +701,7 @@ public partial class NodeEditorWindow : FluentWindow
                 string? encEnable = MRNGCrypto.Encrypt(oobEnablePlain, _xmlPassword, _kdfIterations);
                 if (encEnable is null)
                 {
-                    DarkDialogWindow.Show(this, "Encryption Error", "Could not encrypt OOB enable password. Existing password was not overwritten.");
+                    DarkDialogWindow.Show(this, L10n.CurrentLanguage switch { AppLanguage.Polish => "Błąd szyfrowania", AppLanguage.German => "Verschlüsselungsfehler", AppLanguage.French => "Erreur de chiffrement", AppLanguage.Spanish => "Error de cifrado", _ => "Encryption Error" }, L10n.CurrentLanguage switch { AppLanguage.Polish => "Nie udało się zaszyfrować hasła enable OOB. Istniejące hasło nie zostało nadpisane.", AppLanguage.German => "OOB-Enable-Passwort konnte nicht verschlüsselt werden. Vorhandenes Passwort wurde nicht überschrieben.", AppLanguage.French => "Impossible de chiffrer le mot de passe enable OOB. Le mot de passe existant n'a pas été écrasé.", AppLanguage.Spanish => "No se pudo cifrar la contraseña enable OOB. La contraseña existente no se sobrescribió.", _ => "Could not encrypt OOB enable password. Existing password was not overwritten." });
                     return;
                 }
                 _node.SetAttribute("OOBEnablePassword", encEnable);
@@ -686,6 +720,11 @@ public partial class NodeEditorWindow : FluentWindow
         _node.SetAttribute("AutomaticResize", AutoResizeCheck.IsChecked == true ? "true" : "false");
         _node.SetAttribute("RedirectDiskDrives", RedirectDrivesCheck.IsChecked == true ? "true" : "false");
         _node.SetAttribute("RedirectPrinters", RedirectPrintersCheck.IsChecked == true ? "true" : "false");
+        if (_node.ProtocolType.Equals("RDP", StringComparison.OrdinalIgnoreCase))
+        {
+            string sharePath = SharedFolderBox.Text.Trim();
+            _node.SetAttribute("RedirectDiskDrivesCustom", sharePath);
+        }
         _node.SetAttribute("ConnectToConsole", ConsoleSessionCheck.IsChecked == true ? "true" : "false");
 
         if (_node.IsContainer)
@@ -744,6 +783,110 @@ public partial class NodeEditorWindow : FluentWindow
             SharedFolderBox.Text = _node.Parent.RedirectDiskDrivesCustom;
         }
     }
+
+    private void ApplyNodeEditorExtraLocalization()
+    {
+
+        static System.Windows.Controls.TextBlock WrapText(string text) => new()
+        {
+            Text = text,
+            TextWrapping = System.Windows.TextWrapping.Wrap,
+            VerticalAlignment = System.Windows.VerticalAlignment.Center
+        };
+        static string Tr(string pl, string en, string de, string fr, string es) =>
+            L10n.CurrentLanguage switch
+            {
+                AppLanguage.Polish => pl,
+                AppLanguage.German => de,
+                AppLanguage.French => fr,
+                AppLanguage.Spanish => es,
+                _ => en
+            };
+
+        if (SharedFolderLabel is not null)
+            SharedFolderLabel.Text = Tr("Udostępniony folder (RDP)", "Shared folder (RDP)", "Freigegebener Ordner (RDP)", "Dossier partagé (RDP)", "Carpeta compartida (RDP)");
+        if (BrowseNodeSharedFolderBtn is not null)
+            BrowseNodeSharedFolderBtn.Content = Tr("Przeglądaj...", "Browse...", "Durchsuchen...", "Parcourir...", "Examinar...");
+        if (JumpHostSectionTitle is not null)
+            JumpHostSectionTitle.Text = Tr("Host przesiadkowy SSH i polecenie startowe", "SSH Jump Host & Startup Command", "SSH-Jump-Host & Startbefehl", "Hôte de rebond SSH et commande de démarrage", "Host de salto SSH y comando de inicio");
+        if (EnableJumpHostCheck is not null)
+            EnableJumpHostCheck.Content = WrapText(Tr("Połącz przez host przesiadkowy SSH (Bastion)", "Connect via SSH Jump Host (Bastion)", "Über SSH-Jump-Host (Bastion) verbinden", "Se connecter via un hôte de rebond SSH (Bastion)", "Conectar mediante host de salto SSH (Bastión)"));
+        if (OobSectionTitle is not null)
+            OobSectionTitle.Text = Tr("Konsola OOB (dwuetapowe logowanie do przełącznika)", "OOB Console (Two-Stage Switch Authentication)", "OOB-Konsole (zweistufige Switch-Authentifizierung)", "Console OOB (authentification switch en deux étapes)", "Consola OOB (autenticación de switch en dos pasos)");
+        if (OobModeLabel is not null)
+            OobModeLabel.Text = Tr("Tryb konsoli OOB", "OOB Console Mode", "OOB-Konsolenmodus", "Mode console OOB", "Modo consola OOB");
+        if (OobConsoleCheck is not null)
+            OobConsoleCheck.Content = WrapText(Tr("Wyślij Enter po zalogowaniu i uwierzytelnij się do przełącznika", "Send Enter after login and authenticate to switch", "Nach Anmeldung Enter senden und am Switch authentifizieren", "Envoyer Entrée après connexion et s'authentifier sur le switch", "Enviar Enter tras iniciar sesión y autenticar en el switch"));
+        if (NodeIconLabel is not null)
+            NodeIconLabel.Text = Tr("Ikona węzła", "Node Icon", "Knotensymbol", "Icône du nœud", "Icono del nodo");
+        if (InheritIconCheck is not null)
+            InheritIconCheck.Content = WrapText(Tr("Dziedzicz ikonę z folderu nadrzędnego", "Inherit icon from parent folder", "Symbol vom übergeordneten Ordner erben", "Hériter l'icône du dossier parent", "Heredar icono de la carpeta principal"));
+
+        if (InheritPanelCheck is not null)
+            InheritPanelCheck.Content = Tr("Dziedzicz", "Inherit", "Erben", "Hériter", "Heredar");
+        if (InheritProtocolCheck is not null)
+            InheritProtocolCheck.Content = Tr("Dziedzicz", "Inherit", "Erben", "Hériter", "Heredar");
+        if (InheritPortCheck is not null)
+            InheritPortCheck.Content = Tr("Dziedzicz", "Inherit", "Erben", "Hériter", "Heredar");
+        if (InheritSharedFolderCheck is not null)
+            InheritSharedFolderCheck.Content = Tr("Dziedzicz", "Inherit", "Erben", "Hériter", "Heredar");
+        if (InheritCredCheck is not null)
+            InheritCredCheck.Content = Tr("Dziedzicz", "Inherit", "Erben", "Hériter", "Heredar");
+        if (InheritOobCheck is not null)
+            InheritOobCheck.Content = Tr("Dziedzicz", "Inherit", "Erben", "Hériter", "Heredar");
+        if (InheritGatewayCheck is not null)
+            InheritGatewayCheck.Content = Tr("Dziedzicz", "Inherit", "Erben", "Hériter", "Heredar");
+        if (CliHighlightLabel is not null)
+            CliHighlightLabel.Text = Tr("Kolorowanie CLI", "CLI Highlighting", "CLI-Hervorhebung", "Coloration CLI", "Resaltado CLI");
+        if (SyntaxHighlightCheck is not null)
+            SyntaxHighlightCheck.Content = WrapText(Tr("Podświetlaj adresy IPv4, interfejsy i stany portów", "Highlight IPv4 addresses, interfaces, and port states", "IPv4-Adressen, Schnittstellen und Portstatus hervorheben", "Surligner les adresses IPv4, interfaces et états des ports", "Resaltar direcciones IPv4, interfaces y estados de puerto"));
+        if (RdGatewayUsageLabel is not null)
+            RdGatewayUsageLabel.Text = Tr("Użycie bramy RD", "RD Gateway Usage", "RD-Gateway-Nutzung", "Utilisation de la passerelle RD", "Uso de puerta de enlace RD");
+        if (RdgNeverItem is not null)
+            RdgNeverItem.Content = Tr("Nigdy", "Never", "Nie", "Jamais", "Nunca");
+        if (RdgAlwaysItem is not null)
+            RdgAlwaysItem.Content = Tr("Zawsze", "Always", "Immer", "Toujours", "Siempre");
+        if (RdgDetectItem is not null)
+            RdgDetectItem.Content = Tr("Wykryj", "Detect", "Erkennen", "Détecter", "Detectar");
+        if (RdGatewayHostLabel is not null)
+            RdGatewayHostLabel.Text = Tr("Host bramy RD", "RD Gateway Host", "RD-Gateway-Host", "Hôte de la passerelle RD", "Host de puerta de enlace RD");
+        if (NlaAuthLevelLabel is not null)
+            NlaAuthLevelLabel.Text = Tr("Poziom uwierzytelniania NLA", "NLA Auth Level", "NLA-Authentifizierungsstufe", "Niveau d'authentification NLA", "Nivel de autenticación NLA");
+        if (RdpRedirSectionTitle is not null)
+            RdpRedirSectionTitle.Text = Tr("Przekierowania RDP i wyświetlanie", "RDP Redirections & Display", "RDP-Umleitungen & Anzeige", "Redirections RDP et affichage", "Redirecciones RDP y pantalla");
+        if (AutoResizeCheck is not null)
+            AutoResizeCheck.Content = WrapText(Tr("Dynamicznie dopasuj pulpit zdalny do rozmiaru karty", "Dynamically resize remote desktop to tab size", "Remotedesktop dynamisch an Tab-Größe anpassen", "Redimensionner dynamiquement le bureau distant à la taille de l'onglet", "Redimensionar dinámicamente el escritorio remoto al tamaño de la pestaña"));
+        if (RedirectDrivesCheck is not null)
+            RedirectDrivesCheck.Content = WrapText(Tr("Przekieruj lokalne dyski do sesji zdalnej", "Redirect local disk drives to remote session", "Lokale Laufwerke in die Remotesitzung umleiten", "Rediriger les lecteurs de disque locaux vers la session distante", "Redirigir unidades de disco locales a la sesión remota"));
+        if (RedirectPrintersCheck is not null)
+            RedirectPrintersCheck.Content = WrapText(Tr("Przekieruj lokalne drukarki", "Redirect local printers", "Lokale Drucker umleiten", "Rediriger les imprimantes locales", "Redirigir impresoras locales"));
+        if (ConsoleSessionCheck is not null)
+            ConsoleSessionCheck.Content = WrapText(Tr("Połącz z sesją konsoli / administratora (/admin)", "Connect to console / admin session (/admin)", "Mit Konsolen-/Adminsitzung verbinden (/admin)", "Se connecter à la session console / admin (/admin)", "Conectar a la sesión de consola / administrador (/admin)"));
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Auto)]
+    private static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    private void ResizeWindowEdge(int direction)
+    {
+        if (ResizeMode != System.Windows.ResizeMode.CanResize || WindowState != System.Windows.WindowState.Normal)
+            return;
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        ReleaseCapture();
+        SendMessage(hwnd, 0x0112, (IntPtr)(0xF000 + direction), IntPtr.Zero);
+    }
+
+    private void ResizeLeft_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e) { e.Handled = true; ResizeWindowEdge(1); }
+    private void ResizeRight_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e) { e.Handled = true; ResizeWindowEdge(2); }
+    private void ResizeTop_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e) { e.Handled = true; ResizeWindowEdge(3); }
+    private void ResizeTopLeft_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e) { e.Handled = true; ResizeWindowEdge(4); }
+    private void ResizeTopRight_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e) { e.Handled = true; ResizeWindowEdge(5); }
+    private void ResizeBottom_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e) { e.Handled = true; ResizeWindowEdge(6); }
+    private void ResizeBottomLeft_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e) { e.Handled = true; ResizeWindowEdge(7); }
+    private void ResizeBottomRight_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e) { e.Handled = true; ResizeWindowEdge(8); }
 }
 
 
