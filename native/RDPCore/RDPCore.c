@@ -837,7 +837,7 @@ static BOOL mrng_post_connect(freerdp *instance) {
     context->update->DesktopResize = mrng_desktop_resize;
     RDPCore *core = coreFromContext(context);
     if (!core->certSubject[0] && !core->certFingerprint[0]) {
-        mrng_probe_tls_certificate(core);
+        /* tymczasowo wyłączone: mrng_probe_tls_certificate(core); */
     }
     if (core->cb.onConnected)
         core->cb.onConnected(core->ctx, (int)context->gdi->width, (int)context->gdi->height);
@@ -1146,10 +1146,12 @@ RDPCORE_API RDPCore *rdpcore_create(const char *host, int port, const char *user
     freerdp_settings_set_bool(s, FreeRDP_GfxProgressive, TRUE);
     freerdp_settings_set_bool(s, FreeRDP_GfxH264, TRUE);
     freerdp_settings_set_bool(s, FreeRDP_GfxAVC444v2, TRUE);
-    freerdp_settings_set_bool(s, FreeRDP_NetworkAutoDetect, TRUE);
+    freerdp_settings_set_bool(s, FreeRDP_NetworkAutoDetect, FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_SupportHeartbeatPdu, FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_SupportMultitransport, FALSE);
     // Come back by itself after a network blip, as mstsc does: up to ten tries, two seconds
     // apart (mrng_retry_dialog), each one shown over the session.
-    freerdp_settings_set_bool(s, FreeRDP_AutoReconnectionEnabled, TRUE);
+    freerdp_settings_set_bool(s, FreeRDP_AutoReconnectionEnabled, FALSE);
     freerdp_settings_set_uint32(s, FreeRDP_AutoReconnectMaxRetries, 10);
     // TCP keepalive. FreeRDP's defaults are 5s idle then 3 probes 2s apart, and on macOS
     // they really are applied per socket (tcp.c defines TCP_KEEPIDLE as TCP_KEEPALIVE on
@@ -1167,6 +1169,13 @@ RDPCORE_API RDPCore *rdpcore_create(const char *host, int port, const char *user
     // Clipboard redirection (cliprdr). Enabling it makes client/common load the
     // channel; the handlers are wired in on_channel_connected.
     freerdp_settings_set_bool(s, FreeRDP_RedirectClipboard, TRUE);
+    freerdp_settings_set_bool(s, FreeRDP_DeviceRedirection, FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_RedirectDrives, FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_RedirectPrinters, FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_RedirectSmartCards, FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_RedirectSerialPorts, FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_RedirectParallelPorts, FALSE);
+    freerdp_settings_set_bool(s, FreeRDP_RedirectHomeDrive, FALSE);
     // Drive redirection: only the folder the user picked in Settings, mapped
     // read/write so files move both ways (\\tsclient\\<name> in the session).
     // No folder configured -> device redirection stays off and nothing on this Mac
@@ -1240,9 +1249,15 @@ void rdpcore_free(RDPCore *core) {
     if (!core) return;
     if (core->context) {
         core->stopRequested = 1;
-        freerdp_abort_connect_context(core->context);
+        // 1. Poproś pętlę o czyste wyjście i wysłanie DisconnectProviderUltimatum
+        freerdp_client_stop(core->context);
         if (core->started && core->thread) {
-            WaitForSingleObject(core->thread, INFINITE);
+            // 2. Daj do 1500 ms na eleganckie zakończenie sesji (freerdp_disconnect)
+            if (WaitForSingleObject(core->thread, 1500) == WAIT_TIMEOUT) {
+                // 3. Dopiero gdy wątek wisi, wymuś abort
+                freerdp_abort_connect_context(core->context);
+                WaitForSingleObject(core->thread, INFINITE);
+            }
             CloseHandle(core->thread);
             core->thread = NULL;
         }
